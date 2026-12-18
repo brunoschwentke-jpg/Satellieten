@@ -11,6 +11,8 @@ orbit/
 ├─ public/test.html, test.js           Datentest-Seite (100 Objekte als Tabelle)
 ├─ public/rocket.html, rocket.js       Raketensimulator (Monat 2), Oberfläche
 ├─ public/rocket-sim.js                Raketenphysik ohne DOM (km, km/s, ECI-Ebene)
+├─ public/drone.html, drone.js         Drohnen-Flugsimulator (3D), Oberfläche
+├─ public/drone-sim.js                 Quadcopter-Physik ohne DOM (SI-Einheiten)
 ├─ public/reentry.html, reentry.js     Wiedereintritts-Vorhersage (Monat 3), Oberfläche
 ├─ public/reentry-sim.js               Bahnzerfall durch Luftwiderstand, ohne DOM
 ├─ public/about.html                   Über das Projekt: Einstieg, Story, Datenquellen, Grenzen
@@ -77,3 +79,9 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 - Ausgediente Satelliten ohne DEB oder R/B im Namen fehlen.
 - Nur verfolgte Objekte, keine kleinen Trümmer. SGP4-Näherung, Fehler wächst mit dem Alter der Bahndaten.
 - Seit Juli 2026 vergibt der Katalog 6-stellige Nummern, die im TLE-Format nicht darstellbar sind. Deshalb OMM statt TLE.
+
+## Drohnen-Flugsimulator
+
+`http://localhost:8000/drone.html` bzw. `…/Satellieten/drone.html`. Ziviler Quadcopter (fiktiv, 1,2 kg) mit Flugregler, Wind/Böen, Regen, Zuladung, Akku mit Spannungsabfall, Motorstörungen, Temperatur und Höhe über NN. Aufgaben: Freiflug, Tor-Parcours, Landung auf bewegter Plattform.
+
+Plausibilitätstests der Physik: `npm run test:drone`.

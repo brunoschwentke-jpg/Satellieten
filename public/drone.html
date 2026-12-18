@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit – Drohnen-Flugsimulator</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #8fb3d6; color: #d8dee9;
+      font: 13px/1.45 system-ui, -apple-system, sans-serif; }
+    #view { position: fixed; inset: 0; }
+    .panel { position: fixed; background: rgba(12, 16, 24, 0.86); border: 1px solid #222a3a;
+      border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(6px); }
+    #ctrl { top: 12px; left: 12px; width: 290px; max-height: calc(100% - 50px); overflow-y: auto; }
+    #tele { top: 12px; right: 12px; width: 265px; max-height: calc(100% - 90px); overflow-y: auto; }
+    #note { bottom: 12px; right: 12px; max-width: 440px; font-size: 11px; padding: 6px 12px; }
+    #note summary { cursor: pointer; color: #d8dee9; font-size: 12px; }
+    #note[open] { max-height: 55%; overflow-y: auto; }
+    h1 { font-size: 16px; margin: 0 0 2px; }
+    h2 { font-size: 13px; margin: 10px 0 4px; }
+    a { color: #7fb6ff; }
+    .muted { color: #8f9bb3; }
+    button { background: #1b2232; color: #d8dee9; border: 1px solid #2f3a50; border-radius: 5px;
+      padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+    button.on { background: #2b4a7a; border-color: #4a75b8; }
+    button.go { background: #1f5a36; border-color: #2f8a52; }
+    button.half { background: #6a5a1f; border-color: #a88a2f; }
+    button.off { background: #6a1f2c; border-color: #a83a4a; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+    label.slider { display: block; margin: 5px 0; }
+    label.slider span { float: right; font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; margin: 2px 0 0; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    td { padding: 1px 0; } td:last-child { text-align: right; }
+    #status { margin-top: 8px; padding: 6px 8px; border-radius: 5px; background: #1b2232; font-weight: 600; }
+    #status.ok { background: #1f5a36; } #status.bad { background: #6a1f2c; } #status.warn { background: #6a5a1f; }
+    .bar { height: 6px; background: #1b2232; border-radius: 3px; overflow: hidden; margin: 2px 0 6px; }
+    .bar > div { height: 100%; background: #6bd18a; width: 100%; }
+    .motors { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 11px; }
+    .motors .bar { margin: 1px 0 0; }
+    kbd { background: #1b2232; border: 1px solid #2f3a50; border-radius: 3px; padding: 0 4px; font-size: 11px; }
+    .legend span { display: inline-block; margin-right: 8px; white-space: nowrap; }
+    .legend i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 3px; }
+    #warn { color: #ffb86b; font-size: 12px; margin-top: 4px; }
+  </style>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+  <div id="view"></div>
+
+  <div class="panel" id="ctrl">
+    <h1>Drohnen-Flugsimulator</h1>
+    <div class="muted">Quadcopter-Physik mit Wind, Regen, Akku · <a href="./">Globus</a> · <a href="rocket.html">Rakete</a> · <a href="reentry.html">Wiedereintritte</a> · <a href="about.html">Über</a></div>
+
+    <div class="row" style="margin-top:8px">
+      <button id="arm" class="go">Motoren an</button>
+      <button id="reset">Neu</button>
+      <button id="kill" title="Alle Motoren sofort aus">Notaus</button>
+    </div>
+    <div class="row">
+      <span class="muted">Modus</span>
+      <button id="mode-gps" class="on" title="Pfeiltasten = Geschwindigkeit, Drohne hält die Position gegen den Wind">GPS</button>
+      <button id="mode-angle" title="Pfeiltasten = Neigung, ohne Positionshaltung: Wind trägt die Drohne weg">Winkel</button>
+    </div>
+
+    <h2>Aufgabe</h2>
+    <div class="row">
+      <button id="sc-free" class="on">Freiflug</button>
+      <button id="sc-gates">Parcours</button>
+      <button id="sc-platform">Bewegte Plattform</button>
+    </div>
+    <div class="muted" id="sc-info" style="font-size:11px"></div>
+
+    <h2>Wetter und Umgebung</h2>
+    <label class="slider">Wind (in 10 m Höhe) <span id="wind-v"></span><input type="range" id="wind" min="0" max="20" step="0.5"></label>
+    <label class="slider">Wind kommt aus <span id="windDir-v"></span><input type="range" id="windDir" min="0" max="355" step="5"></label>
+    <label class="slider">Böen / Turbulenz <span id="gust-v"></span><input type="range" id="gust" min="0" max="100" step="5"></label>
+    <label class="slider">Regen <span id="rain-v"></span><input type="range" id="rain" min="0" max="80" step="1"></label>
+    <label class="slider">Temperatur <span id="temp-v"></span><input type="range" id="temp" min="-20" max="45" step="1"></label>
+    <label class="slider">Startplatz über NN <span id="elevation-v"></span><input type="range" id="elevation" min="0" max="4500" step="100"></label>
+
+    <h2>Drohne</h2>
+    <label class="slider">Zuladung <span id="payload-v"></span><input type="range" id="payload" min="0" max="2.5" step="0.05"></label>
+    <label class="slider">Zuladung seitlich versetzt <span id="payloadOffset-v"></span><input type="range" id="payloadOffset" min="0" max="0.15" step="0.01"></label>
+    <label class="slider">Akku beim Start <span id="charge-v"></span><input type="range" id="charge" min="2" max="100" step="1"></label>
+    <div class="muted" style="font-size:11px; margin-top:4px">Motoren: klicken schaltet ok → halbe Leistung → Ausfall</div>
+    <div class="row" id="motor-btns"></div>
+
+    <h2>Ansicht</h2>
+    <div class="row">
+      <button id="cam-chase" class="on">Hinterher</button>
+      <button id="cam-free">Frei drehen</button>
+      <label><input type="checkbox" id="show-forces" checked> Kraftpfeile</label>
+      <label><input type="checkbox" id="show-wind" checked> Windteilchen</label>
+    </div>
+    <div class="legend muted" style="font-size:11px">
+      <span><i style="background:#5be37a"></i>Schub je Motor</span><span><i style="background:#ff6b6b"></i>Gewicht</span>
+      <span><i style="background:#6bb7ff"></i>Luftwiderstand</span><span><i style="background:#ffd166"></i>Summe</span><span><i style="background:#7ff0ff"></i>Wind</span>
+    </div>
+
+    <div class="muted" style="margin-top:8px; font-size:11px">
+      <kbd>Leertaste</kbd> Motoren an · <kbd>W</kbd><kbd>S</kbd> steigen/sinken · <kbd>A</kbd><kbd>D</kbd> drehen ·
+      <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> fliegen · <kbd>1</kbd>–<kbd>4</kbd> Motorstörung · <kbd>M</kbd> Modus · <kbd>C</kbd> Kamera · <kbd>N</kbd> neu
+    </div>
+  </div>
+
+  <div class="panel" id="tele">
+    <table>
+      <tr><td>Flugzeit</td><td id="t-time">–</td></tr>
+      <tr><td>Höhe über Grund</td><td id="t-alt">–</td></tr>
+      <tr><td>Geschwindigkeit</td><td id="t-v">–</td></tr>
+      <tr><td class="muted">· gegenüber Luft</td><td id="t-vair">–</td></tr>
+      <tr><td class="muted">· Steigrate</td><td id="t-vz">–</td></tr>
+      <tr><td>Neigung</td><td id="t-tilt">–</td></tr>
+      <tr><td>Kurs</td><td id="t-hdg">–</td></tr>
+      <tr><td>Wind an der Drohne</td><td id="t-wind">–</td></tr>
+      <tr><td>Luftdichte</td><td id="t-rho">–</td></tr>
+      <tr><td>Gesamtmasse</td><td id="t-mass">–</td></tr>
+      <tr><td>Schwebeschub</td><td id="t-hover">–</td></tr>
+    </table>
+    <div class="muted" style="margin-top:6px">Motoren (Anteil am möglichen Schub)</div>
+    <div class="motors" id="motors"></div>
+    <div style="margin-top:6px">Akku <span class="muted" id="t-soc"></span></div>
+    <div class="bar"><div id="soc-bar"></div></div>
+    <table>
+      <tr><td>Spannung</td><td id="t-volt">–</td></tr>
+      <tr><td>Strom</td><td id="t-amp">–</td></tr>
+      <tr><td>Leistung</td><td id="t-pow">–</td></tr>
+      <tr><td>Verbraucht</td><td id="t-used">–</td></tr>
+      <tr><td>Restflugzeit</td><td id="t-rem">–</td></tr>
+    </table>
+    <div id="status">Bereit</div>
+    <div id="warn"></div>
+  </div>
+
+  <details class="panel muted" id="note">
+    <summary>Modell und Grenzen</summary>
+    <p>Fiktive Kameradrohne der 1,2-kg-Klasse (4S-Akku 5 Ah, 4 × 9 N Schub). Starrkörper mit sechs Freiheitsgraden,
+      vier Motoren mit Trägheit, Flugregler mit Lageregelung (PD), Höhen- und Positionshaltung (PI). Der Regler kennt
+      Zuladung und Regen nicht und gleicht sie über den Integrator aus, deshalb sackt die Drohne kurz ab.</p>
+    <p><b>Schub</b> wächst mit Spannung² und Luftdichte. <b>Leistung</b> nach der Strahltheorie (Rotorgüte 0,55,
+      Motor/Regler 80 %). <b>Akku</b>: typische LiPo-Entladekurve, Spannung sackt unter Last über den Innenwiderstand ab.
+      <b>Luftdichte</b> aus Temperatur und Höhe (Standardatmosphäre). <b>Wind</b> nimmt mit der Höhe zu (Potenzgesetz 1/7),
+      Böen als Zufallsprozess. <b>Luftwiderstand</b>: Rumpf quadratisch, Rotorblätter linear.</p>
+    <p><b>Grobe Annahmen, nicht gemessen:</b> Kälte kostet 0,8 % Kapazität pro Grad unter 25 °C und erhöht den
+      Innenwiderstand. Regen kostet bis 8 % Schub und drückt mit dem Impuls der Tropfen (wirkt erst bei Starkregen spürbar).
+      Studien zeigen Schubverluste durch Regen, die genaue Größe hängt stark von Rotor und Tropfengröße ab
+      (<a href="https://www.icas.org/icas_archive/ICAS2020/data/papers/ICAS2020_0482_paper.pdf">ICAS 2020</a>,
+      <a href="https://meetings.aps.org/Meeting/DFD24/Session/A30.9">APS 2024</a>). Zur Kälte:
+      <a href="https://dji.com/newsroom/news/safety-tips-for-flying-in-cold-weather">DJI-Hinweise</a>.</p>
+    <p>Ein Quadcopter kann einen ausgefallenen Motor nicht ausgleichen: Er dreht sich und stürzt ab. Echte Drohnen haben
+      dafür zum Teil Notprogramme, die hier fehlen. Kein Bodeneffekt, keine Rotor-Wirbelringzustände, Kollision vereinfacht als Kugel.</p>
+  </details>
+
+  <script type="module" src="./drone.js"></script>
+</body>
+</html>
