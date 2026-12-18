@@ -5,31 +5,62 @@
 // (raumfest). Der Startplatz liegt am Äquator bei (0, R). "Osten" = gegen den Uhrzeigersinn,
 // also in Drehrichtung der Erde, so wie fast alle Satelliten fliegen.
 //
-// Stand Schritt 1: Punktmasse, Schwerkraft (1/r²), Schub mit Treibstoffverbrauch über den
-// spezifischen Impuls. Noch nicht drin: Luftwiderstand, Erdrotation, Stufen.
+// Stand Schritt 2: Punktmasse, Schwerkraft (1/r²), Schub mit Treibstoffverbrauch über den
+// spezifischen Impuls, Luftwiderstand (Atmosphäre dreht mit der Erde mit), Erdrotation.
+// Noch nicht drin: Stufen.
 
 export const MU = 398600.4418;  // Gravitationsparameter der Erde, km³/s²
 export const R_EARTH = 6371;    // km, gleicher Wert wie im Globus
 export const G0 = 9.80665;      // m/s², nur für Isp und g-Anzeige
 export const ORBIT_MIN_ALT = 100; // km: Periapsis darüber gilt als "Orbit erreicht"
+export const OMEGA_EARTH = 7.2921159e-5; // rad/s, Erddrehung (siderisch) -> 0,465 km/s am Äquator
+
+// Luftdichte: stückweise exponentielles Modell nach Vallado (aus US Standard Atmosphere 1976).
+// [Basishöhe km, Dichte kg/m³, Skalenhöhe km]
+const ATMOSPHERE = [
+  [0, 1.225, 7.249], [25, 3.899e-2, 6.349], [30, 1.774e-2, 6.682], [40, 3.972e-3, 7.554],
+  [50, 1.057e-3, 8.382], [60, 3.206e-4, 7.714], [70, 8.770e-5, 6.549], [80, 1.905e-5, 5.799],
+  [90, 3.396e-6, 5.382], [100, 5.297e-7, 5.877], [110, 9.661e-8, 7.263], [120, 2.438e-8, 9.473],
+  [130, 8.484e-9, 12.636], [140, 3.845e-9, 16.149], [150, 2.070e-9, 22.523], [180, 5.464e-10, 29.740],
+  [200, 2.784e-10, 37.105], [250, 7.248e-11, 45.546], [300, 2.418e-11, 53.628], [350, 9.518e-12, 53.298],
+  [400, 3.725e-12, 58.515], [450, 1.585e-12, 60.828], [500, 6.967e-13, 63.822], [600, 1.454e-13, 71.835],
+  [700, 3.614e-14, 88.667], [800, 1.170e-14, 124.64], [900, 5.245e-15, 181.05], [1000, 3.019e-15, 268.00],
+];
+export function airDensity(altKm) {
+  if (altKm < 0) altKm = 0;
+  let i = ATMOSPHERE.length - 1;
+  while (i > 0 && ATMOSPHERE[i][0] > altKm) i--;
+  const [h0, rho0, H] = ATMOSPHERE[i];
+  return rho0 * Math.exp(-(altKm - h0) / H);
+}
 
 export const DEFAULT_ROCKET = {
-  dryMass: 1000,    // kg, Rakete ohne Treibstoff (fiktiv: eine Stufe reicht nur ohne Luft)
+  dryMass: 1000,    // kg, Rakete ohne Treibstoff (fiktiv, eine Stufe)
   fuelMass: 19000,  // kg
   thrust: 350,      // kN
-  isp: 360,         // s, spezifischer Impuls (Vakuum)
+  isp: 360,         // s, spezifischer Impuls (vereinfacht: überall gleich)
+  diameter: 1.2,    // m, Querschnitt für den Luftwiderstand
+  cd: 0.4,          // Widerstandsbeiwert (schlanke Rakete, grob)
 };
+export const DEFAULT_OPTIONS = { drag: true, rotation: true };
 
-export function createRocket(params = DEFAULT_ROCKET) {
+export function createRocket(params = DEFAULT_ROCKET, options = DEFAULT_OPTIONS) {
+  const w = options.rotation ? OMEGA_EARTH : 0;
   return {
-    ...params,
+    ...DEFAULT_ROCKET, ...params,
+    options: { ...options },
     fuel: params.fuelMass,
-    x: 0, y: R_EARTH, vx: 0, vy: 0,
+    x: 0, y: R_EARTH, vx: -w * R_EARTH, vy: 0, // auf der Rampe dreht die Rakete mit der Erde mit
+    earthAngle: 0,      // rad, wie weit sich die Erde seit dem Start gedreht hat (für Startplatz)
     t: 0,               // s seit Zündung
     throttle: 0,        // 0..1
     pitch: 90,          // Grad gegen den lokalen Horizont: 90 = senkrecht, 0 = waagerecht nach Osten
     state: 'ready',     // ready | flying | crashed
     maxAlt: 0,
+    q: 0, maxQ: 0,      // Staudruck in Pa (aktuell, Maximum)
+    dragAccel: 0,       // km/s²
+    dragLoss: 0,        // km/s, aufsummierter Geschwindigkeitsverlust durch Luft
+    gravLoss: 0,        // km/s, Schwerkraftverlust (Schwerkraft entgegen der Flugrichtung)
   };
 }
 
@@ -57,15 +88,46 @@ export function thrustAccel(r) {
   return (r.thrust * r.throttle) / mass(r);
 }
 
-function deriv(x, y, vx, vy, ax, ay) {
+const omegaOf = (r) => (r.options.rotation ? OMEGA_EARTH : 0);
+
+// Geschwindigkeit gegenüber der mitdrehenden Luft (km/s)
+export function airVelocity(r, x = r.x, y = r.y, vx = r.vx, vy = r.vy) {
+  const w = omegaOf(r);
+  return [vx + w * y, vy - w * x];
+}
+
+// Widerstandsbeschleunigung in km/s², entgegen der Luftgeschwindigkeit. Liefert auch q in Pa.
+function dragAt(r, m, x, y, vx, vy) {
+  if (!r.options.drag) return [0, 0, 0];
+  const alt = Math.hypot(x, y) - R_EARTH;
+  if (alt > 1000) return [0, 0, 0];
+  const [ax, ay] = airVelocity(r, x, y, vx, vy);
+  const v = Math.hypot(ax, ay) * 1000; // m/s
+  if (v === 0) return [0, 0, 0];
+  const q = 0.5 * airDensity(alt) * v * v;                 // Pa
+  const area = Math.PI * (r.diameter / 2) ** 2;           // m²
+  const a = (q * r.cd * area) / m / 1000;                  // N/kg = m/s² -> km/s²
+  return [-a * ax * 1000 / v, -a * ay * 1000 / v, q];
+}
+
+function deriv(r, m, x, y, vx, vy, ax, ay) {
   const d2 = x * x + y * y;
   const k = -MU / (d2 * Math.sqrt(d2));
-  return [vx, vy, k * x + ax, k * y + ay];
+  const [dx, dy] = dragAt(r, m, x, y, vx, vy);
+  return [vx, vy, k * x + ax + dx, k * y + ay + dy];
+}
+
+function sitOnPad(r) {
+  const w = omegaOf(r), ang = Math.PI / 2 + r.earthAngle;
+  r.x = R_EARTH * Math.cos(ang); r.y = R_EARTH * Math.sin(ang);
+  r.vx = -w * r.y; r.vy = w * r.x;
 }
 
 // Ein Zeitschritt (RK4). Schub ist während des Schritts konstant, danach sinkt die Masse.
 export function step(r, dt) {
+  r.earthAngle += omegaOf(r) * dt;
   if (r.state === 'crashed') return;
+  const m = mass(r);
   let a = thrustAccel(r);
   if (r.fuel > 0 && a > 0) {
     const mdot = (r.thrust * r.throttle * 1000) / (r.isp * G0); // kg/s
@@ -80,20 +142,33 @@ export function step(r, dt) {
     // Auf der Rampe: erst abheben, wenn der Schub mehr als die Schwerkraft schafft
     const g = MU / (radius(r) ** 2);
     const up = a * (dy * r.y + dx * r.x) / radius(r);
-    if (up <= g) return;
+    if (up <= g) { sitOnPad(r); return; }
     r.state = 'flying';
   }
 
   const { x, y, vx, vy } = r;
-  const k1 = deriv(x, y, vx, vy, ax, ay);
-  const k2 = deriv(x + k1[0] * dt / 2, y + k1[1] * dt / 2, vx + k1[2] * dt / 2, vy + k1[3] * dt / 2, ax, ay);
-  const k3 = deriv(x + k2[0] * dt / 2, y + k2[1] * dt / 2, vx + k2[2] * dt / 2, vy + k2[3] * dt / 2, ax, ay);
-  const k4 = deriv(x + k3[0] * dt, y + k3[1] * dt, vx + k3[2] * dt, vy + k3[3] * dt, ax, ay);
+  const k1 = deriv(r, m, x, y, vx, vy, ax, ay);
+  const k2 = deriv(r, m, x + k1[0] * dt / 2, y + k1[1] * dt / 2, vx + k1[2] * dt / 2, vy + k1[3] * dt / 2, ax, ay);
+  const k3 = deriv(r, m, x + k2[0] * dt / 2, y + k2[1] * dt / 2, vx + k2[2] * dt / 2, vy + k2[3] * dt / 2, ax, ay);
+  const k4 = deriv(r, m, x + k3[0] * dt, y + k3[1] * dt, vx + k3[2] * dt, vy + k3[3] * dt, ax, ay);
   r.x += dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
   r.y += dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
   r.vx += dt / 6 * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
   r.vy += dt / 6 * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]);
   r.t += dt;
+
+  // Anzeige: Staudruck, Widerstand und Verluste (bezogen auf die Flugrichtung)
+  const [dax, day, q] = dragAt(r, mass(r), r.x, r.y, r.vx, r.vy);
+  r.q = q; if (q > r.maxQ) r.maxQ = q;
+  r.dragAccel = Math.hypot(dax, day);
+  const v = speed(r);
+  if (v > 0) {
+    r.dragLoss += -(dax * r.vx + day * r.vy) / v * dt;
+  }
+  if (v > 0 && a > 0) { // Schwerkraftverlust zählt nur, solange das Triebwerk läuft
+    const d = radius(r);
+    r.gravLoss += (MU / (d * d)) * ((r.x * r.vx + r.y * r.vy) / (d * v)) * dt;
+  }
 
   const alt = altitude(r);
   if (alt > r.maxAlt) r.maxAlt = alt;
@@ -126,7 +201,7 @@ export function orbitOf(r) {
 
 export const inOrbit = (r) => r.state === 'flying' && orbitOf(r).periAlt > ORBIT_MIN_ALT;
 
-// Punkte der vorhergesagten Bahn (Kegelschnitt), nur der Teil über dem Boden.
+// Punkte der vorhergesagten Bahn (Kegelschnitt, ohne Luft), nur der Teil über dem Boden.
 // Gibt Liste von Segmenten zurück, jedes ein Array von [x, y].
 export function predictPath(r, n = 360) {
   const o = orbitOf(r);

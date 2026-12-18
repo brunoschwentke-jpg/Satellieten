@@ -1,7 +1,7 @@
 // Raketensimulator, Schritt 1: Oberfläche und Zeichnen. Die Physik steckt in rocket-sim.js.
 import {
-  R_EARTH, G0, DEFAULT_ROCKET, ORBIT_MIN_ALT, createRocket, step, autopilot, orbitOf, predictPath,
-  altitude, speed, mass, thrustAccel, thrustDirection, inOrbit,
+  R_EARTH, G0, DEFAULT_ROCKET, DEFAULT_OPTIONS, ORBIT_MIN_ALT, createRocket, step, autopilot, orbitOf,
+  predictPath, altitude, speed, mass, thrustAccel, thrustDirection, inOrbit, airVelocity,
 } from './rocket-sim.js';
 
 const DT = 0.05;                 // s, Physik-Zeitschritt
@@ -14,12 +14,14 @@ const ctx = canvas.getContext('2d');
 const nf = (x, d = 1) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 let params = { ...DEFAULT_ROCKET };
+let options = { ...DEFAULT_OPTIONS };
+const PARAM_IDS = ['p-dry', 'p-fuel', 'p-thrust', 'p-isp', 'p-diameter', 'p-cd', 'o-drag', 'o-rotation'];
 let rocket, track, lastTrackT, warp = 1, viewMode = 'follow', userZoom = null;
 const keys = new Set();
 
 // ---------- Zustand ----------
 function reset() {
-  rocket = createRocket(params);
+  rocket = createRocket(params, options);
   track = [[rocket.x, rocket.y]];
   lastTrackT = 0;
   userZoom = null;
@@ -34,7 +36,10 @@ function readParams() {
     fuelMass: Math.max(0, parseFloat($('p-fuel').value) || 0),
     thrust: num('p-thrust', DEFAULT_ROCKET.thrust),
     isp: num('p-isp', DEFAULT_ROCKET.isp),
+    diameter: num('p-diameter', DEFAULT_ROCKET.diameter),
+    cd: Math.max(0, parseFloat($('p-cd').value) || 0),
   };
+  options = { drag: $('o-drag').checked, rotation: $('o-rotation').checked };
   reset();
 }
 
@@ -43,6 +48,10 @@ function syncInputs() {
   $('p-fuel').value = params.fuelMass;
   $('p-thrust').value = params.thrust;
   $('p-isp').value = params.isp;
+  $('p-diameter').value = params.diameter;
+  $('p-cd').value = params.cd;
+  $('o-drag').checked = options.drag;
+  $('o-rotation').checked = options.rotation;
   const m0 = params.dryMass + params.fuelMass;
   const dv = params.isp * G0 * Math.log(m0 / params.dryMass) / 1000;
   const twr = params.thrust * 1000 / (m0 * G0);
@@ -66,7 +75,7 @@ $('reset').addEventListener('click', reset);
 $('throttle').addEventListener('input', (e) => { rocket.throttle = e.target.value / 100; });
 $('pitch').addEventListener('input', (e) => { rocket.pitch = Number(e.target.value); });
 $('auto').addEventListener('change', (e) => { if (e.target.checked) rocket.ap = null; });
-for (const id of ['p-dry', 'p-fuel', 'p-thrust', 'p-isp']) $(id).addEventListener('change', readParams);
+for (const id of PARAM_IDS) $(id).addEventListener('change', readParams);
 $('view-follow').addEventListener('click', () => setView('follow'));
 $('view-earth').addEventListener('click', () => setView('earth'));
 function setView(m) {
@@ -183,8 +192,9 @@ function draw() {
   ctx.beginPath(); ctx.arc(ex, ey, (R_EARTH + ORBIT_MIN_ALT) * T.s, 0, 2 * Math.PI); ctx.stroke();
   ctx.setLineDash([]);
 
-  // Startplatz
-  const [px, py] = T.pt(0, R_EARTH);
+  // Startplatz (dreht mit der Erde)
+  const pa = Math.PI / 2 + rocket.earthAngle;
+  const [px, py] = T.pt(R_EARTH * Math.cos(pa), R_EARTH * Math.sin(pa));
   ctx.fillStyle = '#ffd166'; ctx.fillRect(px - 3, py - 3, 6, 6);
 
   // Vorhergesagte Bahn
@@ -244,6 +254,11 @@ function updatePanel() {
   $('t-time').textContent = fmtTime(r.t);
   $('t-alt').textContent = fmtAlt(Math.max(0, altitude(r)));
   $('t-v').textContent = `${nf(speed(r), 3)} km/s`;
+  $('t-vair').textContent = `${nf(Math.hypot(...airVelocity(r)), 3)} km/s`;
+  $('t-q').textContent = r.options.drag ? `${nf(r.q / 1000, 1)} kPa` : 'aus';
+  $('t-maxq').textContent = r.options.drag ? `${nf(r.maxQ / 1000, 1)} kPa` : '–';
+  $('t-dloss').textContent = `${nf(r.dragLoss * 1000, 0)} m/s`;
+  $('t-gloss').textContent = `${nf(r.gravLoss * 1000, 0)} m/s`;
   $('t-vr').textContent = `${nf(o.vRadial, 3)} km/s`;
   $('t-vh').textContent = `${nf(o.vHoriz, 3)} km/s`;
   $('t-acc').textContent = `${nf(thrustAccel(r) * 1000 / G0, 2)} g`;
@@ -258,7 +273,10 @@ function updatePanel() {
   let text = 'Bereit auf der Startrampe', cls = '';
   if (r.state === 'ready' && r.throttle > 0) text = r.fuel > 0 ? 'Schub zu schwach zum Abheben' : 'Kein Treibstoff';
   if (flying) {
-    if (inOrbit(r)) { text = `Orbit erreicht: ${nf(o.periAlt, 0)} × ${nf(o.apoAlt, 0)} km`; cls = 'ok'; }
+    if (inOrbit(r)) {
+      text = `Orbit erreicht: ${nf(o.periAlt, 0)} × ${nf(o.apoAlt, 0)} km`; cls = 'ok';
+      if (r.options.drag && o.periAlt < 150) text += ' (Restluft bremst, Bahn sinkt langsam)';
+    }
     else if (!Number.isFinite(o.apoAlt)) { text = 'Fluchtbahn: verlässt die Erde'; cls = 'ok'; }
     else if (r.fuel <= 0) text = 'Treibstoff leer, fällt zurück';
     else text = 'Im Flug (noch suborbital)';
@@ -276,7 +294,7 @@ function updatePanel() {
   $('throttle-v').textContent = `${Math.round(r.throttle * 100)} %`;
   $('pitch-v').textContent = `${nf(r.pitch, 1)}°`;
   const locked = r.state !== 'ready' || r.fuel < r.fuelMass;
-  for (const id of ['p-dry', 'p-fuel', 'p-thrust', 'p-isp']) $(id).disabled = locked;
+  for (const id of PARAM_IDS) $(id).disabled = locked;
 }
 
 // ---------- Schleife ----------
