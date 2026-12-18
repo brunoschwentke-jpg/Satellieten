@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { propagate, gstime, eciToGeodetic, radiansToDegrees } from './vendor/satellite.es.js';
-import { loadMeta, loadObjects, loadConjunctions } from './orbit-data.js';
+import { loadMeta, loadObjects, loadConjunctions, toObject } from './orbit-data.js';
 
 const EARTH_KM = 6371;
 const REFRESH_FRAMES = 30;  // bei Echtzeit: jedes Objekt alle ~30 Frames exakt neu berechnet
@@ -23,7 +23,10 @@ const COLORS = {
   'fengyun-1c-debris': '#ff4d6d',
   'debris-other': '#c9a27e',
   'rocket-bodies': '#8fdc7a',
+  'new-only': '#ff5cf0',
 };
+const NEW_COLOR = '#ff5cf0';   // Hervorhebung neu gestarteter Objekte
+const PAD_COLOR = '#ffb347';   // Startplätze
 const FALLBACK_COLOR = '#c0c0c0';
 
 const $ = (id) => document.getElementById(id);
@@ -248,6 +251,12 @@ function select(sel) {
   $('i-intl').textContent = o.intlDes || '–';
   $('i-group').textContent = sel.g.label;
   $('i-period').textContent = `${((2 * Math.PI) / o.satrec.no).toFixed(1)} min`;
+  const isNew = newNorads.has(o.norad);
+  $('i-launch-row').style.display = isNew ? '' : 'none';
+  if (isNew) {
+    const l = recentByDesignator.get((o.intlDes || '').slice(0, 8));
+    $('i-launch').textContent = l ? `${fmtDate(new Date(l.net))} · ${l.name}` : 'in den letzten 30 Tagen';
+  }
   const now = new Date(simNow());
   drawOrbit(o, now);
   updateInfo(now);
@@ -288,7 +297,7 @@ let conjunctions = [];
 const fmtKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
 const pad = (n) => String(n).padStart(2, '0');
 const fmtUtc = (d) => `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}. ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
-const isJunk = (sel) => sel.g.objects[sel.i].kind !== 'satellite';
+const isJunk = (sel) => sel.g.objects[sel.i].kind === 'debris' || sel.g.objects[sel.i].kind === 'rocket';
 
 function renderConjunctions() {
   const onlyJunk = $('c-junk').checked;
@@ -401,6 +410,15 @@ function animate() {
       }
       g.attr.needsUpdate = true;
     }
+    if (newOverlay.visible) {
+      const a = newOverlay.geometry.attributes.position;
+      for (let n = 0; n < newList.length; n++) {
+        const { g, i } = newList[n];
+        if (g.points.visible) { currentPos(g, i, nowMs, tmp); a.setXYZ(n, tmp.x, tmp.y, tmp.z); }
+        else a.setXYZ(n, 0, 0, 0); // Gruppe ausgeblendet: im Erdmittelpunkt verstecken
+      }
+      a.needsUpdate = true;
+    }
     if (selected) placeMarker(marker, selected, nowMs);
     if (partner) placeMarker(marker2, partner, nowMs);
   }
@@ -470,20 +488,206 @@ setInterval(() => {
   if (selected) updateInfo(new Date(simNow()));
 }, 200);
 
+// ---------- Neu gestartete Objekte ----------
+let newNorads = new Set();     // NORAD-Nummern aus CelesTrak "Last 30 Days' Launches"
+let newList = [];              // dieselben als { g, i }
+let recentByDesignator = new Map(); // "2026-287" -> Start aus Launch Library
+const newOverlay = new THREE.Points(new THREE.BufferGeometry(),
+  new THREE.PointsMaterial({ color: NEW_COLOR, size: 5, sizeAttenuation: false }));
+newOverlay.frustumCulled = false;
+newOverlay.visible = false;
+scene.add(newOverlay);
+
+function buildNewOverlay() {
+  const attr = new THREE.BufferAttribute(new Float32Array(newList.length * 3), 3);
+  attr.setUsage(THREE.DynamicDrawUsage);
+  newOverlay.geometry.setAttribute('position', attr);
+  newOverlay.visible = newList.length > 0;
+}
+
+function kindFromName(name) {
+  if (/\bDEB\b/.test(name)) return 'debris';
+  if (/R\/B/.test(name)) return 'rocket';
+  return 'satellite';
+}
+
+async function loadJsonOr(entry, fallback) {
+  if (!entry?.file) return fallback;
+  try {
+    const res = await fetch('data/' + entry.file);
+    return res.ok ? await res.json() : fallback;
+  } catch { return fallback; }
+}
+
+// Zusätzliche Schalter unter den Gruppen: Hervorhebung neuer Objekte und Startplätze.
+function addLegendToggles(meta) {
+  const box = $('legend');
+  const add = (color, text, count, initial, onChange) => {
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = initial;
+    cb.addEventListener('change', () => onChange(cb.checked));
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = color;
+    dot.style.boxShadow = `0 0 0 2px ${color}55`;
+    const name = document.createElement('span'); name.textContent = text;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = count.toLocaleString('de-DE');
+    label.append(cb, dot, name, n);
+    box.appendChild(label);
+  };
+  if (newList.length) {
+    add(NEW_COLOR, 'Neu gestartet (30 Tage) hervorheben', newList.length, true, (on) => { newOverlay.visible = on; });
+  }
+  if (meta.launches) {
+    add(PAD_COLOR, 'Startplätze kommender Starts', meta.launches.count, true, (on) => { padPoints.visible = on; padRing.visible = on && !!selectedLaunch; });
+  }
+}
+
+// ---------- Raketenstarts (Launch Library 2) ----------
+// Startplätze sitzen fest auf der Erde, deshalb hängen sie an der Gruppe "earth" und drehen mit.
+const padPoints = new THREE.Points(new THREE.BufferGeometry(),
+  new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, vertexColors: true }));
+padPoints.visible = false;
+earth.add(padPoints);
+const padRing = new THREE.Points(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)),
+  new THREE.PointsMaterial({ color: 0xffffff, size: 14, sizeAttenuation: false, transparent: true, opacity: 0.45 }));
+padRing.visible = false;
+earth.add(padRing);
+
+let launches = [];
+let selectedLaunch = null;
+const FINE_PRECISION = new Set(['Second', 'Minute', 'Hour']);
+const fmtDate = (d) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+const fmtLocal = (d) => d.toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+function fmtCountdown(ms) {
+  const sign = ms >= 0 ? 'T−' : 'T+';
+  let s = Math.floor(Math.abs(ms) / 1000);
+  const d = Math.floor(s / 86400); s -= d * 86400;
+  const h = Math.floor(s / 3600); s -= h * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  if (d > 0) return `${sign}${d} Tg ${h} h`;
+  if (h > 0) return `${sign}${h} h ${pad(m)} min`;
+  return `${sign}${pad(m)}:${pad(s)}`;
+}
+
+// Text für den Startzeitpunkt: genaue Countdowns nur, wenn die Zeit mindestens auf die Stunde bekannt ist.
+function whenText(l, nowMs) {
+  const net = new Date(l.net);
+  if (FINE_PRECISION.has(l.netPrecision)) return fmtCountdown(net - nowMs);
+  return `frühestens ${net.toLocaleDateString('de-DE', { day: l.netPrecision === 'Day' ? '2-digit' : undefined, month: 'short', year: 'numeric' })}`;
+}
+
+function setupLaunches(list, meta) {
+  launches = list.filter((l) => l.lat !== null && l.lon !== null);
+  if (!launches.length) return;
+  // Ein Punkt pro Start; die nächsten 48 h hell, spätere gedämpft.
+  const pos = [], col = [];
+  const now = Date.now(), bright = new THREE.Color(PAD_COLOR), dim = new THREE.Color(PAD_COLOR).multiplyScalar(0.45);
+  for (const l of launches) {
+    pos.push(...lonLatToVec(l.lon, l.lat, 1.004));
+    const c = new Date(l.net) - now < 48 * 3_600_000 ? bright : dim;
+    col.push(c.r, c.g, c.b);
+  }
+  padPoints.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  padPoints.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  padPoints.visible = true;
+
+  const fetched = new Date(meta.launches.fetchedAt);
+  $('l-source').textContent = `Quelle: Launch Library 2 (The Space Devs), Stand ${fmtLocal(fetched)}, alle 6 h neu. `
+    + 'Startzeiten verschieben sich oft. Countdown in echter Zeit.';
+
+  const ul = $('l-list');
+  for (const l of launches) {
+    const li = document.createElement('li');
+    const head = document.createElement('div'); head.className = 'l-head';
+    const cd = document.createElement('span'); cd.className = 'cd';
+    const badge = document.createElement('span');
+    badge.className = 'badge' + (l.status === 'Go' ? ' go' : '');
+    badge.textContent = l.status; badge.title = l.statusName;
+    head.append(cd, badge);
+    const name = document.createElement('div'); name.textContent = l.name;
+    const where = document.createElement('div'); where.className = 'muted small'; where.textContent = l.location;
+    const more = document.createElement('div'); more.className = 'l-more';
+    const rows = [
+      ['Start (deine Zeit)', `${fmtLocal(new Date(l.net))}${FINE_PRECISION.has(l.netPrecision) ? '' : ' (ungenau)'}`],
+      ['Startfenster', l.windowStart && l.windowEnd && l.windowStart !== l.windowEnd
+        ? `${fmtLocal(new Date(l.windowStart))} – ${new Date(l.windowEnd).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : '–'],
+      ['Status', l.statusName], ['Rakete', l.rocket], ['Anbieter', l.provider],
+      ['Mission', [l.mission, l.missionType].filter(Boolean).join(', ')], ['Zielbahn', l.orbit || '–'],
+      ['Startplatz', `${l.pad} (${l.lat.toFixed(2)}°, ${l.lon.toFixed(2)}°)`],
+    ];
+    for (const [k, v] of rows) {
+      const r = document.createElement('div');
+      const kk = document.createElement('span'); kk.className = 'muted'; kk.textContent = `${k}: `;
+      r.append(kk, document.createTextNode(v || '–'));
+      more.appendChild(r);
+    }
+    if (l.video && l.video.startsWith('https://')) {
+      const a = document.createElement('a'); a.href = l.video; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = l.webcastLive ? 'Livestream (läuft)' : 'Livestream';
+      more.appendChild(a);
+    }
+    li.append(head, name, where, more);
+    li.addEventListener('click', () => focusLaunch(l, li));
+    l.li = li; l.cd = cd;
+    ul.appendChild(li);
+  }
+  updateCountdowns();
+  setInterval(updateCountdowns, 1000);
+  $('launches').style.display = 'flex';
+}
+
+function updateCountdowns() {
+  const now = Date.now();
+  for (const l of launches) l.cd.textContent = whenText(l, now);
+}
+
+function focusLaunch(l, li) {
+  const same = selectedLaunch === l;
+  for (const x of launches) x.li.classList.remove('sel');
+  selectedLaunch = same ? null : l;
+  padRing.visible = !same && padPoints.visible;
+  if (same) return;
+  li.classList.add('sel');
+  li.scrollIntoView({ block: 'nearest' });
+  padRing.geometry.attributes.position.setXYZ(0, ...lonLatToVec(l.lon, l.lat, 1.004));
+  padRing.geometry.attributes.position.needsUpdate = true;
+  // Kamera über den Startplatz drehen (Abstand bleibt).
+  earth.updateMatrixWorld();
+  const p = new THREE.Vector3(...lonLatToVec(l.lon, l.lat, 1)).applyMatrix4(earth.matrixWorld);
+  camera.position.copy(p.normalize().multiplyScalar(Math.max(2.2, camera.position.length())));
+  controls.update();
+}
+
 async function main() {
   animate();
   const meta = await loadMeta();
   showMeta(meta);
   const objects = await loadObjects(meta);
   groups = meta.groupOrder.map((id) => buildGroup(id, meta.groups[id].label, objects.filter((o) => o.group === id)));
+  // Neu gestartete Objekte: die meisten stecken schon in einer Gruppe, der Rest bekommt eine eigene.
+  const newOmms = await loadJsonOr(meta.newObjects, []);
+  const known = new Set(objects.map((o) => o.norad));
+  const extra = newOmms.filter((m) => !known.has(m.NORAD_CAT_ID))
+    .map((m) => toObject(m, 'new-only', kindFromName(m.OBJECT_NAME)));
+  if (extra.length) groups.push(buildGroup('new-only', 'Neu gestartet, sonst nicht erfasst', extra));
   all = groups.flatMap((g) => g.objects.map((_, i) => ({ g, i })));
   byNorad = new Map(all.map((s) => [s.g.objects[s.i].norad, s]));
+  newNorads = new Set(newOmms.map((m) => m.NORAD_CAT_ID));
+  newList = [...newNorads].map((n) => byNorad.get(n)).filter(Boolean);
+  buildNewOverlay();
 
   // Startzustand einmal komplett berechnen, danach schrittweise.
   refreshAll();
 
   buildLegend();
+  addLegendToggles(meta);
   $('status').remove();
+
+  const launchData = await loadJsonOr(meta.launches, { upcoming: [], recent: [] });
+  recentByDesignator = new Map(launchData.recent.filter((l) => l.designator).map((l) => [l.designator, l]));
+  setupLaunches(launchData.upcoming, meta);
 
   conjunctions = await loadConjunctions(meta);
   if (meta.conjunctions) {

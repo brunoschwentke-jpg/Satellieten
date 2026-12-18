@@ -5,6 +5,7 @@
   "description": "Weltraumschrott-Visualisierung und Raketensimulator",
   "scripts": {
     "fetch": "node scripts/fetch-data.mjs",
+    "launches": "node scripts/fetch-launches.mjs",
     "serve": "node scripts/serve.mjs"
   },
   "engines": { "node": ">=18" }
