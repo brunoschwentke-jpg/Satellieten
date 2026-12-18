@@ -26,6 +26,8 @@ const COLORS = {
   'new-only': '#ff5cf0',
 };
 const NEW_COLOR = '#ff5cf0';   // Hervorhebung neu gestarteter Objekte
+const REENTRY_COLOR = '#ff6a3d'; // Hervorhebung: verglüht laut Vorhersage in den nächsten 30 Tagen
+const REENTRY_DAYS = 30;
 const PAD_COLOR = '#ffb347';   // Startplätze
 const FALLBACK_COLOR = '#c0c0c0';
 
@@ -257,6 +259,9 @@ function select(sel) {
     const l = recentByDesignator.get((o.intlDes || '').slice(0, 8));
     $('i-launch').textContent = l ? `${fmtDate(new Date(l.net))} · ${l.name}` : 'in den letzten 30 Tagen';
   }
+  const re = reentryByNorad.get(o.norad);
+  $('i-reentry-row').style.display = re ? '' : 'none';
+  if (re) $('i-reentry').textContent = `${fmtDate(re.date)} (${fmtDate(re.early)} – ${fmtDate(re.late)})`;
   const now = new Date(simNow());
   drawOrbit(o, now);
   updateInfo(now);
@@ -419,6 +424,15 @@ function animate() {
       }
       a.needsUpdate = true;
     }
+    if (reentryOverlay.visible) {
+      const a = reentryOverlay.geometry.attributes.position;
+      for (let n = 0; n < reentryList.length; n++) {
+        const { g, i } = reentryList[n];
+        if (g.points.visible) { currentPos(g, i, nowMs, tmp); a.setXYZ(n, tmp.x, tmp.y, tmp.z); }
+        else a.setXYZ(n, 0, 0, 0);
+      }
+      a.needsUpdate = true;
+    }
     if (selected) placeMarker(marker, selected, nowMs);
     if (partner) placeMarker(marker2, partner, nowMs);
   }
@@ -488,6 +502,40 @@ setInterval(() => {
   if (selected) updateInfo(new Date(simNow()));
 }, 200);
 
+// ---------- Bald verglühende Objekte ----------
+// Kommt aus der täglichen Mitschrift der Wiedereintritts-Vorhersage (scripts/reentry-log.mjs),
+// der Globus rechnet nichts selbst. Neuester Schnappschuss, nur Wiedereintritte ab heute.
+let reentryList = [];               // { g, i }
+let reentryByNorad = new Map();     // NORAD -> { date, early, late }
+const reentryOverlay = new THREE.Points(new THREE.BufferGeometry(),
+  new THREE.PointsMaterial({ color: REENTRY_COLOR, size: 6, sizeAttenuation: false }));
+reentryOverlay.frustumCulled = false;
+reentryOverlay.visible = false;
+scene.add(reentryOverlay);
+
+async function loadReentries() {
+  try {
+    const res = await fetch('data/reentry-log.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const log = await res.json();
+    const day = Object.keys(log.snapshots).sort().pop();
+    if (!day) return;
+    const now = Date.now();
+    for (const [norad, , , pred, early, late] of log.snapshots[day]) {
+      const date = new Date(pred);
+      if (log.decays?.[norad] || date < now || date - now > REENTRY_DAYS * 864e5) continue;
+      const sel = byNorad.get(norad);
+      if (!sel) continue;
+      reentryByNorad.set(norad, { date, early: new Date(early ?? pred), late: new Date(late ?? pred) });
+      reentryList.push(sel);
+    }
+  } catch { /* ohne Mitschrift einfach keine Hervorhebung */ }
+  const attr = new THREE.BufferAttribute(new Float32Array(reentryList.length * 3), 3);
+  attr.setUsage(THREE.DynamicDrawUsage);
+  reentryOverlay.geometry.setAttribute('position', attr);
+  reentryOverlay.visible = reentryList.length > 0;
+}
+
 // ---------- Neu gestartete Objekte ----------
 let newNorads = new Set();     // NORAD-Nummern aus CelesTrak "Last 30 Days' Launches"
 let newList = [];              // dieselben als { g, i }
@@ -536,6 +584,9 @@ function addLegendToggles(meta) {
   };
   if (newList.length) {
     add(NEW_COLOR, 'Neu gestartet (30 Tage) hervorheben', newList.length, true, (on) => { newOverlay.visible = on; });
+  }
+  if (reentryList.length) {
+    add(REENTRY_COLOR, `Verglüht in ${REENTRY_DAYS} Tagen (Vorhersage)`, reentryList.length, true, (on) => { reentryOverlay.visible = on; });
   }
   if (meta.launches) {
     add(PAD_COLOR, 'Startplätze kommender Starts', meta.launches.count, true, (on) => { padPoints.visible = on; padRing.visible = on && !!selectedLaunch; });
@@ -677,6 +728,7 @@ async function main() {
   newNorads = new Set(newOmms.map((m) => m.NORAD_CAT_ID));
   newList = [...newNorads].map((n) => byNorad.get(n)).filter(Boolean);
   buildNewOverlay();
+  await loadReentries();
 
   // Startzustand einmal komplett berechnen, danach schrittweise.
   refreshAll();
