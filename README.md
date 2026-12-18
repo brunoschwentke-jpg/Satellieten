@@ -9,6 +9,8 @@ orbit/
 ├─ scripts/serve.mjs                   Mini-Webserver für lokal
 ├─ public/index.html, globe.js         3D-Globus (three.js), alle Objekte live
 ├─ public/test.html, test.js           Datentest-Seite (100 Objekte als Tabelle)
+├─ public/rocket.html, rocket.js       Raketensimulator (Monat 2), Oberfläche
+├─ public/rocket-sim.js                Raketenphysik ohne DOM (km, km/s, ECI-Ebene)
 ├─ public/orbit-data.js                Datenschicht im Browser (Laden + SGP4)
 ├─ public/vendor/satellite.es.js       satellite.js 6.0.2 (MIT), lokal statt CDN
 ├─ public/vendor/three.*.js            three.js r187 (MIT) + OrbitControls, lokal statt CDN
@@ -44,6 +46,15 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 - Alle ~19.600 Objekte auf einmal kosten ~50 ms. Deshalb rechnet jeder Frame nur 1/30 der Objekte exakt neu, dazwischen wird jede Position mit ihrer Geschwindigkeit fortgeschrieben. Abweichung dadurch unter 1 km.
 - Klick auf einen Punkt zeigt Details und die Umlaufbahn.
 - Zeitregler: Schieberegler ±24 h, Geschwindigkeiten bis ±1 h pro Sekunde, Grenze ±7 Tage. Je schneller, desto mehr Objekte pro Frame exakt gerechnet (ab ~300× alle), damit nichts mehr als 5 s fortgeschrieben wird.
+
+## Raketensimulator (Monat 2)
+
+`http://localhost:8000/rocket.html` bzw. `…/Satellieten/rocket.html`.
+
+- Schritt 1: Punktmasse in 2D, Schwerkraft nach Newton (μ = 398.600,4418 km³/s²), Schub mit Treibstoffverbrauch über den spezifischen Impuls, RK4 mit 0,05 s Zeitschritt. Noch ohne Luft, Erdrotation und Stufen.
+- Einheiten wie beim Globus: km, km/s, Erdradius 6371 km. Die 2D-Ebene ist die Äquatorebene des ECI-Systems, damit die Flugbahn später direkt in den Globus passt.
+- Anzeige: Apoapsis, Periapsis und vorhergesagte Bahn aus den Kepler-Bahnelementen. "Orbit erreicht" heißt Periapsis über 100 km.
+- Autopilot (Ziel 200 km) zeigt, dass die Standardrakete es schafft (Rest ca. 680 kg Treibstoff).
 
 ## Datenquelle und Grenzen
 
