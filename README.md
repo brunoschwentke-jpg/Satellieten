@@ -1,4 +1,4 @@
-# Orbit – Datenpipeline (Monat 1, Schritt 1)
+# Orbit – 3D-Globus mit Satelliten und Weltraumschrott (Monat 1)
 
 Statische Seite + geplanter Job. Kein Server, keine Datenbank, keine npm-Abhängigkeiten.
 
@@ -7,9 +7,12 @@ orbit/
 ├─ .github/workflows/update-data.yml   GitHub Action: alle 6 h Daten holen + Seite veröffentlichen
 ├─ scripts/fetch-data.mjs              lädt CelesTrak-CSV, cached 2 h, schreibt public/data/*.json
 ├─ scripts/serve.mjs                   Mini-Webserver für lokal
-├─ public/index.html, app.js           Testseite (100 Objekte live)
-├─ public/orbit-data.js                Datenschicht im Browser (Laden + SGP4), später für den Globus
+├─ public/index.html, globe.js         3D-Globus (three.js), alle Objekte live
+├─ public/test.html, test.js           Datentest-Seite (100 Objekte als Tabelle)
+├─ public/orbit-data.js                Datenschicht im Browser (Laden + SGP4)
 ├─ public/vendor/satellite.es.js       satellite.js 6.0.2 (MIT), lokal statt CDN
+├─ public/vendor/three.*.js            three.js r187 (MIT) + OrbitControls, lokal statt CDN
+├─ public/vendor/world-110m.json       Küsten und Grenzen, Natural Earth 1:110m via world-atlas 2.0.2
 └─ public/data/                        erzeugt, nicht im Git
 ```
 
@@ -34,6 +37,12 @@ Dann http://localhost:8000 im Browser öffnen.
 4. Link: `https://<dein-github-name>.github.io/<repo-name>/`
 
 Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Tagen ohne Aktivität im Repo. Ein Push reicht, um das zu verhindern.
+
+## Wie der Globus rechnet
+
+- Punkte liegen im raumfesten ECI-System (so rechnet SGP4), die Erde dreht sich darunter um den Winkel GMST.
+- Alle ~19.600 Objekte auf einmal kosten ~50 ms. Deshalb rechnet jeder Frame nur 1/30 der Objekte exakt neu, dazwischen wird jede Position mit ihrer Geschwindigkeit fortgeschrieben. Abweichung dadurch unter 1 km.
+- Klick auf einen Punkt zeigt Details und die Umlaufbahn.
 
 ## Datenquelle und Grenzen
 
