@@ -45,9 +45,16 @@ jobs:
             rm -f public/data/meta.json
           fi
 
-      # Schlägt der Abruf fehl, bricht der Job ab und GitHub schickt dir eine Mail.
+      # Schlägt der Abruf fehl, wird trotzdem veröffentlicht (neuer Code + alter Datenstand),
+      # der Lauf aber am Ende rot markiert, damit GitHub dir eine Mail schickt.
       - name: Bahndaten von CelesTrak laden
+        id: fetch
+        continue-on-error: true
         run: node scripts/fetch-data.mjs
+
+      # Ohne jegliche Daten nicht veröffentlichen, sonst wäre die Live-Seite leer.
+      - name: Daten vorhanden?
+        run: node -e "const m=require('./public/data/meta.json'); if(!m.groupOrder?.length) process.exit(1)"
 
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -55,3 +62,9 @@ jobs:
 
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Datenabruf fehlgeschlagen
+        if: steps.fetch.outcome == 'failure'
+        run: |
+          echo "::error::Datenabruf von CelesTrak fehlgeschlagen. Seite wurde mit dem alten Datenstand veröffentlicht."
+          exit 1
