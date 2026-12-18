@@ -44,6 +44,8 @@ jobs:
           else
             rm -f public/data/meta.json
           fi
+          # Mitschrift der Wiedereintritts-Vorhersagen fortführen (fehlt beim ersten Lauf)
+          curl -fsS "$BASE/reentry-log.json" -o public/data/reentry-log.json || rm -f public/data/reentry-log.json
 
       # Schlägt der Abruf fehl, wird trotzdem veröffentlicht (neuer Code + alter Datenstand),
       # der Lauf aber am Ende rot markiert, damit GitHub dir eine Mail schickt.
@@ -51,6 +53,12 @@ jobs:
         id: fetch
         continue-on-error: true
         run: node scripts/fetch-data.mjs
+
+      # Einmal am Tag die Vorhersagen mitschreiben und mit echten Abstürzen abgleichen.
+      # Ein Fehler hier verhindert die Veröffentlichung nicht.
+      - name: Wiedereintritte mitschreiben
+        continue-on-error: true
+        run: node scripts/reentry-log.mjs
 
       # Ohne jegliche Daten nicht veröffentlichen, sonst wäre die Live-Seite leer.
       - name: Daten vorhanden?

@@ -13,7 +13,7 @@ const fmtDate = (d) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2
 const fmtShort = (d) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 const nf = (x, d = 0) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-let results = [], horizon = 90, selected = null;
+let results = [], horizon = 90, selected = null, log = null;
 const now = new Date();
 
 async function main() {
@@ -43,7 +43,9 @@ async function main() {
     await new Promise((r) => setTimeout(r));
   }
   $('progress').textContent = '';
+  log = await loadLog();
   summary();
+  renderCheck();
   renderHorizon();
   renderList();
 }
@@ -87,7 +89,7 @@ function renderList() {
       `${r.name} (${r.id})`,
       r.group,
       `${nf(r.periAlt)} × ${nf(r.apoAlt)} km`,
-      overdue ? 'überfällig' : fmtDate(r.date),
+      log?.decays[r.id] ? `verglüht am ${fmtDate(new Date(log.decays[r.id]))} (bestätigt)` : overdue ? 'überfällig' : fmtDate(r.date),
       r.earliest && r.latest ? `${fmtShort(r.earliest)} – ${fmtShort(r.latest)}` : (r.earliest ? `ab ${fmtShort(r.earliest)}` : ''),
       `${fmtShort(r.epoch)} (vor ${nf(ageDays, 1)} Tagen)`,
       QUALITY[r.quality] ?? r.quality,
@@ -164,6 +166,66 @@ function drawChart(r) {
     ctx.stroke();
     ctx.fillStyle = color; ctx.fillText(label, X(0) + 4, Y(hist[0][idx]) - 5);
   }
+}
+
+// ---------- Abgleich mit echten Abstürzen ----------
+async function loadLog() {
+  try {
+    const res = await fetch('data/reentry-log.json', { cache: 'no-cache' });
+    return res.ok ? await res.json() : null;
+  } catch { return null; }
+}
+
+const BUCKETS = [[1, 3, '1–3 Tage'], [4, 10, '4–10 Tage'], [11, 30, '11–30 Tage'], [31, 120, '31–120 Tage']];
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : NaN; };
+
+function renderCheck() {
+  const text = $('check-text');
+  if (!log || !Object.keys(log.snapshots).length) {
+    text.textContent = 'Die Mitschrift startet mit dem nächsten Datenabruf der GitHub Action. Ab dann wird jeden Tag gespeichert, was das Modell vorhersagt.';
+    return;
+  }
+  const days = Object.keys(log.snapshots).sort();
+  // Alle Paare (Vorhersage von Tag S, echter Absturz an Tag D) mit S vor D
+  const pairs = [], firsts = new Map();
+  for (const S of days) {
+    for (const [id, name, , pred, early, late] of log.snapshots[S]) {
+      const D = log.decays[id];
+      if (!D || S >= D) continue;
+      const actual = new Date(D + 'T12:00:00Z'); // SATCAT nennt nur den Tag
+      const lead = Math.round((actual - new Date(S + 'T12:00:00Z')) / 864e5);
+      const err = (new Date(pred) - actual) / 864e5;
+      const tol = 12 * 3600e3; // halber Tag, weil das echte Datum nur tagesgenau ist
+      const inBand = !!(early && late) && actual - new Date(early) >= -tol && new Date(late) - actual >= -tol;
+      pairs.push({ lead, err, inBand });
+      if (!firsts.has(id)) firsts.set(id, { name, D, S, pred, err });
+    }
+  }
+  const decayed = Object.keys(log.decays).length;
+  text.textContent = `Mitschrift seit ${fmtDate(new Date(days[0]))}: ${days.length} Tage, ${decayed} Objekte inzwischen laut CelesTrak-Satellitenkatalog verglüht. ` +
+    (pairs.length ? 'Fehler = vorhergesagtes minus echtes Datum (positiv: zu spät vorhergesagt).'
+      : 'Noch kein bestätigter Absturz mit früherer Vorhersage. CelesTrak trägt Abstürze mit etwas Verzögerung ein.');
+  if (!pairs.length) return;
+
+  const tb = $('check-table').tBodies[0];
+  tb.replaceChildren();
+  for (const [lo, hi, label] of BUCKETS) {
+    const ps = pairs.filter((p) => p.lead >= lo && p.lead <= hi);
+    if (!ps.length) continue;
+    const tr = tb.insertRow();
+    for (const t of [label, nf(ps.length), `${nf(median(ps.map((p) => Math.abs(p.err))), 1)} Tage`,
+      `${nf((100 * ps.filter((p) => p.inBand).length) / ps.length)} %`]) tr.insertCell().textContent = t;
+  }
+  $('check-table').style.display = '';
+
+  const lb = $('check-list').tBodies[0];
+  lb.replaceChildren();
+  for (const f of [...firsts.values()].sort((a, b) => b.D.localeCompare(a.D)).slice(0, 30)) {
+    const tr = lb.insertRow();
+    for (const t of [f.name, fmtDate(new Date(f.D)), fmtDate(new Date(f.S)), fmtDate(new Date(f.pred)),
+      `${f.err > 0 ? '+' : ''}${nf(f.err, 1)} Tage`]) tr.insertCell().textContent = t;
+  }
+  $('check-list').style.display = '';
 }
 
 main().catch((err) => { $('progress').textContent = `Fehler: ${err.message}`; });
