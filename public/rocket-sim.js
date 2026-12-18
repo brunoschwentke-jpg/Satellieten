@@ -7,7 +7,8 @@
 //
 // Stand Schritt 2: Punktmasse, Schwerkraft (1/r²), Schub mit Treibstoffverbrauch über den
 // spezifischen Impuls, Luftwiderstand (Atmosphäre dreht mit der Erde mit), Erdrotation.
-// Noch nicht drin: Stufen.
+// Stand Schritt 3: Stufen. Leere Stufen werden abgeworfen und fliegen als eigene Körper
+// (Schwerkraft + Luft) weiter, bis sie aufschlagen oder als Schrott im Orbit bleiben.
 
 export const MU = 398600.4418;  // Gravitationsparameter der Erde, km³/s²
 export const R_EARTH = 6371;    // km, gleicher Wert wie im Globus
@@ -34,22 +35,27 @@ export function airDensity(altKm) {
   return rho0 * Math.exp(-(altKm - h0) / H);
 }
 
+// Stufen von unten nach oben. Fiktive kleine Trägerrakete, grob in der Klasse von Electron.
 export const DEFAULT_ROCKET = {
-  dryMass: 1000,    // kg, Rakete ohne Treibstoff (fiktiv, eine Stufe)
-  fuelMass: 19000,  // kg
-  thrust: 350,      // kN
-  isp: 360,         // s, spezifischer Impuls (vereinfacht: überall gleich)
+  payload: 300,     // kg, Nutzlast (der Satellit)
   diameter: 1.2,    // m, Querschnitt für den Luftwiderstand
   cd: 0.4,          // Widerstandsbeiwert (schlanke Rakete, grob)
+  stages: [
+    // Isp vereinfacht: ein Wert pro Stufe, unabhängig vom Luftdruck
+    { dryMass: 1400, fuelMass: 15000, thrust: 330, isp: 300 },
+    { dryMass: 300, fuelMass: 2500, thrust: 35, isp: 340 },
+  ],
 };
-export const DEFAULT_OPTIONS = { drag: true, rotation: true };
+export const DEFAULT_OPTIONS = { drag: true, rotation: true, autoStage: true };
 
 export function createRocket(params = DEFAULT_ROCKET, options = DEFAULT_OPTIONS) {
   const w = options.rotation ? OMEGA_EARTH : 0;
   return {
     ...DEFAULT_ROCKET, ...params,
-    options: { ...options },
-    fuel: params.fuelMass,
+    stages: (params.stages || DEFAULT_ROCKET.stages).map((st) => ({ ...st, fuel: st.fuelMass })),
+    stage: 0,           // Index der aktiven Stufe; = stages.length heißt: nur noch Nutzlast
+    debris: [],         // abgeworfene Stufen
+    options: { ...DEFAULT_OPTIONS, ...options },
     x: 0, y: R_EARTH, vx: -w * R_EARTH, vy: 0, // auf der Rampe dreht die Rakete mit der Erde mit
     earthAngle: 0,      // rad, wie weit sich die Erde seit dem Start gedreht hat (für Startplatz)
     t: 0,               // s seit Zündung
@@ -64,7 +70,25 @@ export function createRocket(params = DEFAULT_ROCKET, options = DEFAULT_OPTIONS)
   };
 }
 
-export const mass = (r) => r.dryMass + r.fuel;
+export const currentStage = (r) => r.stages[r.stage] || null;
+export function mass(r) {
+  if (r.mass !== undefined) return r.mass; // abgeworfene Stufe
+  let m = r.payload;
+  for (let i = r.stage; i < r.stages.length; i++) m += r.stages[i].dryMass + r.stages[i].fuel;
+  return m;
+}
+// Δv je Stufe nach der Raketengleichung, in km/s, jeweils mit allem darüber als Last
+export function stageDeltaV(params) {
+  const out = [];
+  for (let i = 0; i < params.stages.length; i++) {
+    let above = params.payload;
+    for (let j = i + 1; j < params.stages.length; j++) above += params.stages[j].dryMass + params.stages[j].fuelMass;
+    const st = params.stages[i];
+    const m0 = above + st.dryMass + st.fuelMass, m1 = above + st.dryMass;
+    out.push({ dv: st.isp * G0 * Math.log(m0 / m1) / 1000, twr: st.thrust * 1000 / (m0 * G0) });
+  }
+  return out;
+}
 export const radius = (r) => Math.hypot(r.x, r.y);
 export const altitude = (r) => radius(r) - R_EARTH;
 export const speed = (r) => Math.hypot(r.vx, r.vy);
@@ -84,8 +108,36 @@ export function thrustDirection(r) {
 
 // Schubbeschleunigung in km/s². kN / kg = 1000 m/s² = 1 km/s², passt also direkt.
 export function thrustAccel(r) {
-  if (r.fuel <= 0 || r.throttle <= 0) return 0;
-  return (r.thrust * r.throttle) / mass(r);
+  const st = currentStage(r);
+  if (!st || st.fuel <= 0 || r.throttle <= 0) return 0;
+  return (st.thrust * r.throttle) / mass(r);
+}
+
+// Aktive Stufe abwerfen. Sie fliegt mit gleicher Position und Geschwindigkeit weiter.
+export function separate(r) {
+  const st = currentStage(r);
+  if (!st || r.state !== 'flying') return false;
+  r.debris.push({
+    name: `Stufe ${r.stage + 1}`, mass: st.dryMass + st.fuel, options: r.options,
+    diameter: r.diameter, cd: r.cd, x: r.x, y: r.y, vx: r.vx, vy: r.vy, state: 'flying', t: 0,
+  });
+  r.stage++;
+  return true;
+}
+
+// Ein Integrationsschritt (RK4) für einen beliebigen Körper mit fester Masse und Zusatzbeschleunigung
+function integrate(b, m, ax, ay, dt) {
+  const { x, y, vx, vy } = b;
+  const k1 = deriv(b, m, x, y, vx, vy, ax, ay);
+  const k2 = deriv(b, m, x + k1[0] * dt / 2, y + k1[1] * dt / 2, vx + k1[2] * dt / 2, vy + k1[3] * dt / 2, ax, ay);
+  const k3 = deriv(b, m, x + k2[0] * dt / 2, y + k2[1] * dt / 2, vx + k2[2] * dt / 2, vy + k2[3] * dt / 2, ax, ay);
+  const k4 = deriv(b, m, x + k3[0] * dt, y + k3[1] * dt, vx + k3[2] * dt, vy + k3[3] * dt, ax, ay);
+  b.x += dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+  b.y += dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+  b.vx += dt / 6 * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+  b.vy += dt / 6 * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]);
+  b.t += dt;
+  if (Math.hypot(b.x, b.y) <= R_EARTH) { b.state = 'crashed'; b.vx = b.vy = 0; }
 }
 
 const omegaOf = (r) => (r.options.rotation ? OMEGA_EARTH : 0);
@@ -126,14 +178,19 @@ function sitOnPad(r) {
 // Ein Zeitschritt (RK4). Schub ist während des Schritts konstant, danach sinkt die Masse.
 export function step(r, dt) {
   r.earthAngle += omegaOf(r) * dt;
+  for (const d of r.debris) if (d.state === 'flying') integrate(d, d.mass, 0, 0, dt);
   if (r.state === 'crashed') return;
+  // Leere Stufe automatisch abwerfen (nicht die letzte, die bleibt am Satelliten)
+  const cur = currentStage(r);
+  if (r.options.autoStage && cur && cur.fuel <= 0 && r.stage < r.stages.length - 1) separate(r);
   const m = mass(r);
   let a = thrustAccel(r);
-  if (r.fuel > 0 && a > 0) {
-    const mdot = (r.thrust * r.throttle * 1000) / (r.isp * G0); // kg/s
-    const burn = Math.min(r.fuel, mdot * dt);
+  const st = currentStage(r);
+  if (a > 0) {
+    const mdot = (st.thrust * r.throttle * 1000) / (st.isp * G0); // kg/s
+    const burn = Math.min(st.fuel, mdot * dt);
     a *= burn / (mdot * dt); // letzter Schritt mit Resttreibstoff
-    r.fuel -= burn;
+    st.fuel -= burn;
   }
   const { dx, dy } = thrustDirection(r);
   const ax = a * dx, ay = a * dy;
@@ -146,16 +203,7 @@ export function step(r, dt) {
     r.state = 'flying';
   }
 
-  const { x, y, vx, vy } = r;
-  const k1 = deriv(r, m, x, y, vx, vy, ax, ay);
-  const k2 = deriv(r, m, x + k1[0] * dt / 2, y + k1[1] * dt / 2, vx + k1[2] * dt / 2, vy + k1[3] * dt / 2, ax, ay);
-  const k3 = deriv(r, m, x + k2[0] * dt / 2, y + k2[1] * dt / 2, vx + k2[2] * dt / 2, vy + k2[3] * dt / 2, ax, ay);
-  const k4 = deriv(r, m, x + k3[0] * dt, y + k3[1] * dt, vx + k3[2] * dt, vy + k3[3] * dt, ax, ay);
-  r.x += dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
-  r.y += dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
-  r.vx += dt / 6 * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
-  r.vy += dt / 6 * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]);
-  r.t += dt;
+  integrate(r, m, ax, ay, dt);
 
   // Anzeige: Staudruck, Widerstand und Verluste (bezogen auf die Flugrichtung)
   const [dax, day, q] = dragAt(r, mass(r), r.x, r.y, r.vx, r.vy);
@@ -172,7 +220,6 @@ export function step(r, dt) {
 
   const alt = altitude(r);
   if (alt > r.maxAlt) r.maxAlt = alt;
-  if (alt <= 0) { r.state = 'crashed'; r.vx = r.vy = 0; }
 }
 
 // Bahnelemente aus Position und Geschwindigkeit (Kepler, nur Schwerkraft).
@@ -250,3 +297,5 @@ export function autopilot(r, targetAlt = 200) {
     r.throttle = 0;
   }
 }
+
+export const totalFuel = (r) => r.stages.slice(r.stage).reduce((s, st) => s + st.fuel, 0);
