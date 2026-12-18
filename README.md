@@ -11,6 +11,8 @@ orbit/
 ├─ public/test.html, test.js           Datentest-Seite (100 Objekte als Tabelle)
 ├─ public/rocket.html, rocket.js       Raketensimulator (Monat 2), Oberfläche
 ├─ public/rocket-sim.js                Raketenphysik ohne DOM (km, km/s, ECI-Ebene)
+├─ public/reentry.html, reentry.js     Wiedereintritts-Vorhersage (Monat 3), Oberfläche
+├─ public/reentry-sim.js               Bahnzerfall durch Luftwiderstand, ohne DOM
 ├─ public/orbit-data.js                Datenschicht im Browser (Laden + SGP4)
 ├─ public/vendor/satellite.es.js       satellite.js 6.0.2 (MIT), lokal statt CDN
 ├─ public/vendor/three.*.js            three.js r187 (MIT) + OrbitControls, lokal statt CDN
@@ -57,6 +59,14 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 - Einheiten wie beim Globus: km, km/s, Erdradius 6371 km. Die 2D-Ebene ist die Äquatorebene des ECI-Systems, damit die Flugbahn später direkt in den Globus passt.
 - Anzeige: Apoapsis, Periapsis und vorhergesagte Bahn aus den Kepler-Bahnelementen. "Orbit erreicht" heißt Periapsis über 100 km.
 - Autopilot (Ziel 200 km) zeigt, dass die Standardrakete es schafft (mit Luft und Erdrotation Orbit ca. 195 × 201 km, Rest ca. 250 kg Treibstoff in Stufe 2).
+
+## Wiedereintritts-Vorhersage (Monat 3)
+
+`reentry.html`: Für alle Trümmer und Raketenstufen mit Periapsis unter 500 km (ca. 1.050) rechnet der Browser den Bahnzerfall voraus (ca. 5 s).
+
+- Über einen Umlauf gemittelte Änderung von großer Halbachse und Exzentrizität durch Luftwiderstand (Gauß-Gleichungen, 36 Stützstellen), Luftdichte aus `rocket-sim.js`, Schrittweite adaptiv. Verglüht = Periapsis unter 120 km.
+- Bremsung c_w·A/m pro Objekt: bevorzugt aus MEAN_MOTION_DOT (im OMM wie im TLE der halbe Wert n'/2), sonst aus B* (c_w·A/m = 2·B*/(2,461e-5 · 6378,135)).
+- Spanne: Luftdichte ×0,7 bis ×1,4. Keine aktiven Satelliten (Triebwerke), kein Ort des Absturzes.
 
 ## Datenquelle und Grenzen
 
