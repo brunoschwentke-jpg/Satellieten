@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { propagate, gstime, eciToGeodetic, radiansToDegrees } from './vendor/satellite.es.js';
 import { loadMeta, loadObjects, loadConjunctions, toObject } from './orbit-data.js';
+import { setupSpaceports, SITE_COLOR } from './spaceports.js';
 
 const EARTH_KM = 6371;
 const REFRESH_FRAMES = 30;  // bei Echtzeit: jedes Objekt alle ~30 Frames exakt neu berechnet
@@ -237,12 +238,16 @@ let downAt = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return; // war ein Drag
+  if (spaceports?.click(e.clientX, e.clientY)) return; // Weltraumbahnhof getroffen
   select(pick(e.clientX, e.clientY, simNow()));
 });
 $('i-close').addEventListener('click', () => select(null));
 
+let spaceports = null; // Weltraumbahnhöfe (spaceports.js)
+
 function select(sel) {
   selected = sel;
+  if (sel) spaceports?.hide();
   setPartner(null);
   marker.visible = !!sel;
   $('info').style.display = sel ? 'block' : 'none';
@@ -588,6 +593,9 @@ function addLegendToggles(meta) {
   if (reentryList.length) {
     add(REENTRY_COLOR, `Verglüht in ${REENTRY_DAYS} Tagen (Vorhersage)`, reentryList.length, true, (on) => { reentryOverlay.visible = on; });
   }
+  if (spaceports) {
+    add(SITE_COLOR, 'Weltraumbahnhöfe (Orbitalstarts seit 2025)', spaceports.count, true, (on) => spaceports.setVisible(on));
+  }
   if (meta.launches) {
     add(PAD_COLOR, 'Startplätze kommender Starts', meta.launches.count, true, (on) => { padPoints.visible = on; padRing.visible = on && !!selectedLaunch; });
   }
@@ -734,6 +742,7 @@ async function main() {
   refreshAll();
 
   buildLegend();
+  spaceports = await setupSpaceports({ earth, camera, lonLatToVec, onSelect: () => select(null) });
   addLegendToggles(meta);
   $('status').remove();
 
