@@ -26,7 +26,7 @@ const keys = new Set();
 // ---------- Zustand ----------
 function reset() {
   rocket = createRocket(params, options);
-  track = [[rocket.x, rocket.y]];
+  track = [[rocket.x, rocket.y, rocket.earthAngle]];
   lastTrackT = 0;
   userZoom = null;
   setWarp(1);
@@ -157,11 +157,14 @@ function simulate(frameDt) {
     if (auto && rocket.state !== 'crashed') autopilot(rocket);
     step(rocket, simDt / n);
     if (rocket.state === 'flying' && rocket.t - lastTrackT >= TRACK_EVERY) {
-      track.push([rocket.x, rocket.y]);
+      track.push([rocket.x, rocket.y, rocket.earthAngle]); // mit Erdwinkel, für die bodenfeste Spur
       lastTrackT = rocket.t;
       if (track.length > 20000) track.splice(0, track.length - 20000);
     }
   }
+  // Auf der Rampe dreht die Rakete mit der Erde mit. Die Flugspur beginnt erst beim Abheben,
+  // sonst würde sie eine Sehne quer durch den Boden zum alten Startpunkt ziehen.
+  if (rocket.state === 'ready') track = [[rocket.x, rocket.y, rocket.earthAngle]];
 }
 
 // ---------- Ansicht ----------
@@ -234,6 +237,17 @@ function draw() {
   ctx.beginPath(); ctx.arc(ex, ey, (R_EARTH + ORBIT_MIN_ALT) * T.s, 0, 2 * Math.PI); ctx.stroke();
   ctx.setLineDash([]);
 
+  // Markierungen auf der Erdoberfläche alle 10° Länge: zeigen, dass sich die Erde dreht
+  ctx.strokeStyle = 'rgba(127, 182, 255, 0.5)'; ctx.lineWidth = 1;
+  const tick = Math.min(12, Math.max(4, 40 * T.s)); // px, kurze Striche nach innen
+  for (let i = 0; i < 36; i++) {
+    const ang = Math.PI / 2 + rocket.earthAngle + (i * Math.PI) / 18;
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    const [ax, ay] = T.pt(R_EARTH * c, R_EARTH * sn);
+    const [bx, by] = T.pt((R_EARTH - tick / T.s) * c, (R_EARTH - tick / T.s) * sn);
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  }
+
   // Startplatz (dreht mit der Erde)
   const pa = Math.PI / 2 + rocket.earthAngle;
   const [px, py] = T.pt(R_EARTH * Math.cos(pa), R_EARTH * Math.sin(pa));
@@ -248,7 +262,16 @@ function draw() {
   }
   // Flugspur
   ctx.strokeStyle = '#ffb86b'; ctx.lineWidth = 1.6;
-  drawPolyline(T, [...track, [rocket.x, rocket.y]]);
+  // "Rakete folgen": Spur relativ zum Boden (dreht mit der Erde mit), so wie man einen Start
+  // von der Rampe aus sieht. "Ganze Erde": raumfest, passend zur gestrichelten Kepler-Bahn.
+  let pts = track;
+  if (viewMode === 'follow') {
+    pts = track.map(([x, y, ang]) => {
+      const d = rocket.earthAngle - ang, c = Math.cos(d), sn = Math.sin(d);
+      return [x * c - y * sn, x * sn + y * c];
+    });
+  }
+  drawPolyline(T, [...pts, [rocket.x, rocket.y]]);
 
   // Abgeworfene Stufen
   for (const d of rocket.debris) {
@@ -324,7 +347,7 @@ function updatePanel() {
   $('t-peri').textContent = flying ? (o.periAlt < 0 ? 'unter dem Boden' : fmtAlt(o.periAlt)) : '–';
   $('t-period').textContent = flying && inOrbit(r) ? `${nf(o.period / 60, 1)} min` : '–';
 
-  let text = 'Bereit auf der Startrampe', cls = '';
+  let text = r.options.rotation ? 'Bereit auf der Startrampe (dreht mit der Erde)' : 'Bereit auf der Startrampe', cls = '';
   if (r.state === 'ready' && r.throttle > 0) text = totalFuel(r) > 0 ? 'Schub zu schwach zum Abheben' : 'Kein Treibstoff';
   if (flying) {
     if (inOrbit(r)) {
