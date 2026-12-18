@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Orbit – Ballistische Flugbahn</title>
+  <title>Orbit – Ballistische Flugbahn und Abfangen</title>
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; color: #d8dee9;
       font: 13px/1.45 system-ui, -apple-system, sans-serif; }
@@ -11,8 +11,10 @@
     .panel { position: fixed; background: rgba(12, 16, 24, 0.86); border: 1px solid #222a3a;
       border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(6px); }
     #ctrl { top: 12px; left: 12px; width: 290px; max-height: calc(100% - 50px); overflow-y: auto; }
-    #tele { top: 12px; right: 12px; width: 250px; }
-    #note { bottom: 40px; right: 12px; max-width: 440px; font-size: 11px; }
+    #tele { top: 12px; right: 12px; width: 260px; max-height: calc(100% - 50px); overflow-y: auto; }
+    #scan { width: 100%; height: 110px; display: block; position: static; margin-top: 4px; }
+    #note { bottom: 40px; left: 344px; max-width: 440px; font-size: 11px; }
+    @media (max-width: 1000px) { #note { left: 12px; } }
     h1 { font-size: 16px; margin: 0 0 2px; }
     h2 { font-size: 13px; margin: 10px 0 4px; }
     a { color: #7fb6ff; }
@@ -40,7 +42,7 @@
   <canvas id="view"></canvas>
 
   <div class="panel" id="ctrl">
-    <h1>Ballistische Flugbahn</h1>
+    <h1>Ballistische Flugbahn und Abfangen</h1>
     <div class="muted">Lehrbuchmodell, fiktive Werte · <a href="./">Globus</a> · <a href="rocket.html">Raketensimulator</a></div>
 
     <div class="row" style="margin-top:8px">
@@ -69,6 +71,19 @@
     </div>
     <div class="muted" id="beta" style="font-size:11px"></div>
 
+    <h2>Abfangkörper <label style="font-weight:normal; float:right"><input type="checkbox" id="i-on" checked> aktiv</label></h2>
+    <label class="slider">Standort <span id="v-isite"></span>
+      <input type="range" id="i-site" min="200" max="6000" step="50"></label>
+    <label class="slider">Startzeit <span id="v-itime"></span>
+      <input type="range" id="i-time" min="0" max="1500" step="1"></label>
+    <label class="slider">Geschwindigkeit <span id="v-ispeed"></span>
+      <input type="range" id="i-speed" min="1" max="6" step="0.05"></label>
+    <label class="slider">Bahnneigung <span id="v-iangle"></span>
+      <input type="range" id="i-angle" min="5" max="89" step="0.5"></label>
+    <div class="muted" style="font-size:11px">Standort: Entfernung vom Start entlang der Erde. Startzeit: Sekunden nach dem
+      Brennschluss des Flugkörpers. Fliegt ungelenkt nach Westen, dem Flugkörper entgegen. Treffer: Abstand unter
+      <span id="v-ihit"></span>.</div>
+
     <h2>Zeitraffer</h2>
     <div class="row" id="warp"></div>
     <div class="muted" style="margin-top:6px; font-size:11px">Mausrad: zoomen</div>
@@ -94,7 +109,14 @@
       <tr><td>Gipfelhöhe</td><td id="k-apo">–</td></tr>
       <tr><td>Reichweite</td><td id="k-range">–</td></tr>
       <tr><td>Flugzeit</td><td id="k-time">–</td></tr>
+      <tr><td class="h" colspan="2">Abfangen <span class="muted">(vorausgerechnet)</span></td></tr>
+      <tr><td>geringster Abstand</td><td id="e-d">–</td></tr>
+      <tr><td>Zeitpunkt</td><td id="e-t">–</td></tr>
+      <tr><td>Höhe dort</td><td id="e-alt">–</td></tr>
+      <tr><td>Annäherungsgeschw.</td><td id="e-v">–</td></tr>
     </table>
+    <div class="muted" style="font-size:11px; margin-top:6px">Geringster Abstand je nach Startzeit (Strich: eingestellt)</div>
+    <canvas id="scan"></canvas>
     <div id="status">Bereit</div>
   </div>
 
@@ -104,7 +126,8 @@
     echten Orte). Die Antriebsphase ist übersprungen: Der Körper startet bei Brennschluss mit
     der eingestellten Geschwindigkeit und fliegt danach nur unter Schwerkraft (Newton, 1/r²) und
     Luftwiderstand (US Standard Atmosphere 1976, Näherung nach Vallado). Keine Erdrotation.
-    Gestrichelt: Kepler-Bahn ohne Luft. Physik aus dem Raketensimulator (rocket-sim.js).
+    Gestrichelt: Kepler-Bahn ohne Luft. Abfangkörper ebenfalls ab Brennschluss, ohne Lenkung:
+    Gezeigt wird nur die Geometrie (wann sich zwei Wurfbahnen nahe kommen), keine echte Abfangtechnik. Physik aus dem Raketensimulator (rocket-sim.js).
   </div>
 
   <script type="module" src="./abwehr.js"></script>

@@ -13,8 +13,8 @@ orbit/
 ├─ public/rocket-sim.js                Raketenphysik ohne DOM (km, km/s, ECI-Ebene)
 ├─ public/reentry.html, reentry.js     Wiedereintritts-Vorhersage (Monat 3), Oberfläche
 ├─ public/reentry-sim.js               Bahnzerfall durch Luftwiderstand, ohne DOM
-├─ public/abwehr.html, abwehr.js       Ballistische Flugbahn (später Abfangen), Oberfläche
-├─ public/ballistic-sim.js             Ballistischer Flug ohne DOM, nutzt rocket-sim.js
+├─ public/abwehr.html, abwehr.js       Ballistische Flugbahn und Abfangen, Oberfläche
+├─ public/ballistic-sim.js             Ballistischer Flug und Abfanggeometrie ohne DOM, nutzt rocket-sim.js
 ├─ public/orbit-data.js                Datenschicht im Browser (Laden + SGP4)
 ├─ public/vendor/satellite.es.js       satellite.js 6.0.2 (MIT), lokal statt CDN
 ├─ public/vendor/three.*.js            three.js r187 (MIT) + OrbitControls, lokal statt CDN
@@ -77,7 +77,8 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 
 - Schritt A: Ein Wiedereintrittskörper startet bei Brennschluss (Höhe, Geschwindigkeit, Bahnneigung einstellbar) und fliegt antriebslos mit Schwerkraft und Luftwiderstand aus `rocket-sim.js`. Keine Erdrotation.
 - Anzeige: Gipfelhöhe, Reichweite, Flugzeit, Eintrittsgeschwindigkeit bei 120 km, Aufschlaggeschwindigkeit, maximale Bremsung und Staudruck. Zum Vergleich die Kepler-Lösung ohne Luft (stimmt mit der numerischen Rechnung ohne Luft auf ~1 km und ~1 s überein).
-- Geplant: Schritt B Abfangkörper und Abfanggeometrie, Schritt C Darstellung im Globus.
+- Schritt B: Fiktiver Abfangkörper mit Standort (Entfernung vom Start), Startzeit, Geschwindigkeit und Bahnneigung. Ebenfalls ab Brennschluss und ohne Lenkung, fliegt dem Flugkörper entgegen. Gerechnet wird die engste Annäherung (linear innerhalb jedes Zeitschritts), Treffer unter 1 km (fiktiv). Anzeige: Abstand, Zeitpunkt, Höhe, Annäherungsgeschwindigkeit und ein Diagramm "geringster Abstand je Startzeit". Es zeigt, wie schmal das Zeitfenster ist (Standardfall: unter 1 km nur etwa 2 s lang).
+- Geplant: Schritt C Darstellung im Globus.
 
 ## Datenquelle und Grenzen
 
