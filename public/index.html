@@ -3,47 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Orbit – Datentest</title>
+  <title>Orbit – Satelliten und Weltraumschrott live</title>
   <style>
-    body { font: 14px/1.4 system-ui, sans-serif; margin: 0; background: #0b0e14; color: #d8dee9; }
-    header, main { padding: 12px 20px; }
-    header { border-bottom: 1px solid #2a3040; }
-    h1 { font-size: 18px; margin: 0 0 6px; }
-    .info { color: #8f9bb3; font-size: 13px; }
-    .info b { color: #d8dee9; font-weight: 600; }
-    .stats { display: flex; gap: 24px; flex-wrap: wrap; margin: 10px 0; }
-    .stats div { background: #151a24; padding: 8px 12px; border-radius: 6px; }
-    .stats span { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
-    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-    th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #1d2330; white-space: nowrap; }
-    th { color: #8f9bb3; font-weight: 500; position: sticky; top: 0; background: #0b0e14; }
-    td.num { text-align: right; }
-    .debris { color: #f0a868; }
-    .satellite { color: #7fc8f8; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; color: #d8dee9;
+      font: 13px/1.45 system-ui, -apple-system, sans-serif; }
+    #globe { position: fixed; inset: 0; }
+    .panel { position: fixed; background: rgba(12, 16, 24, 0.86); border: 1px solid #222a3a;
+      border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(6px); }
+    #top { top: 12px; left: 12px; max-width: 340px; }
+    h1 { font-size: 16px; margin: 0 0 2px; }
+    .muted { color: #8f9bb3; }
+    .clock { font-variant-numeric: tabular-nums; font-size: 15px; margin: 6px 0 8px; }
+    .legend label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
+    .legend .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .legend .n { margin-left: auto; color: #8f9bb3; font-variant-numeric: tabular-nums; }
+    #info { top: 12px; right: 12px; width: 260px; display: none; }
+    #info h2 { font-size: 14px; margin: 0 0 6px; word-break: break-word; }
+    #info table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    #info td { padding: 1px 0; } #info td:last-child { text-align: right; }
+    #info button { margin-top: 8px; background: #1b2232; color: #d8dee9; border: 1px solid #2f3a50;
+      border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+    #foot { left: 12px; right: 12px; bottom: 12px; font-size: 12px; padding: 8px 12px; }
+    #foot a { color: #8fb8ff; }
+    #status { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 15px; }
     .err { color: #ff6b6b; }
+    @media (max-width: 640px) { #top { max-width: none; right: 12px; } #info { top: auto; bottom: 90px; } }
   </style>
+  <!-- three.js lädt seine Zusatzmodule über den Namen "three"; die Import-Map zeigt auf die lokale Kopie. -->
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 </head>
 <body>
-  <header>
-    <h1>Orbit – Test der Datenpipeline</h1>
-    <div class="info" id="source">Lade Metadaten …</div>
-    <div class="info" id="notes"></div>
-  </header>
-  <main>
-    <div class="stats">
-      <div>Objekte geladen<span id="s-total">–</span></div>
-      <div>Init (json2satrec)<span id="s-init">–</span></div>
-      <div>Alle Positionen berechnen<span id="s-prop">–</span></div>
-      <div>Nicht berechenbar<span id="s-err">–</span></div>
-      <div>Zeit (UTC)<span id="s-time">–</span></div>
-    </div>
+  <div id="globe"></div>
+  <div id="status">Lade Bahndaten …</div>
+
+  <div class="panel" id="top">
+    <h1>Orbit</h1>
+    <div class="muted">Satelliten und Weltraumschrott, Position jetzt</div>
+    <div class="clock" id="clock">–</div>
+    <div class="legend" id="legend"></div>
+    <div class="muted" style="margin-top:6px">Ziehen: drehen · Scrollen: zoomen · Klick: Objekt wählen</div>
+  </div>
+
+  <div class="panel" id="info">
+    <h2 id="i-name"></h2>
     <table>
-      <thead>
-        <tr><th>Name</th><th>NORAD</th><th>Gruppe</th><th>Breite °</th><th>Länge °</th><th>Höhe km</th><th>Bahndaten-Alter</th></tr>
-      </thead>
-      <tbody id="rows"></tbody>
+      <tr><td class="muted">NORAD-Nr.</td><td id="i-norad"></td></tr>
+      <tr><td class="muted">Int. Kennung</td><td id="i-intl"></td></tr>
+      <tr><td class="muted">Gruppe</td><td id="i-group"></td></tr>
+      <tr><td class="muted">Höhe</td><td id="i-alt"></td></tr>
+      <tr><td class="muted">Breite / Länge</td><td id="i-pos"></td></tr>
+      <tr><td class="muted">Geschwindigkeit</td><td id="i-vel"></td></tr>
+      <tr><td class="muted">Umlaufzeit</td><td id="i-period"></td></tr>
+      <tr><td class="muted">Bahndaten-Alter</td><td id="i-age"></td></tr>
     </table>
-  </main>
-  <script type="module" src="app.js"></script>
+    <button id="i-close">Schließen</button>
+  </div>
+
+  <div class="panel" id="foot">
+    <span id="source">–</span><br>
+    <span class="muted" id="notes"></span>
+    <span class="muted">Küsten: Natural Earth (Public Domain). <a href="test.html">Datentest-Seite</a></span>
+  </div>
+
+  <script type="module" src="globe.js"></script>
 </body>
 </html>
