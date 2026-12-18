@@ -35,7 +35,20 @@
 <body>
 <main>
   <h1>Wiedereintritts-Vorhersage</h1>
-  <div class="muted">Wann verglühen Trümmer und Raketenstufen? · <a href="./">Globus</a> · <a href="rocket.html">Raketensimulator</a></div>
+  <div class="muted">Wann verglühen Trümmer und Raketenstufen? · <a href="./">Globus</a> · <a href="rocket.html">Raketensimulator</a> · <a href="about.html">Über das Projekt</a></div>
+
+  <details class="panel" id="intro" open>
+    <summary style="cursor:pointer; font-weight:600">Worum es geht</summary>
+    <p>Auch in 300 km Höhe gibt es noch ein wenig Luft. Sie bremst jedes Objekt ein kleines bisschen, bei jedem Umlauf.
+      Dadurch sinkt die Bahn, die Luft wird dichter, die Bremsung stärker. Irgendwann fällt das Objekt in die dichte
+      Atmosphäre und verglüht, oder Reste schlagen auf, meist im Meer.</p>
+    <p>Diese Seite rechnet das für alle verfolgten Trümmer und Raketenstufen in niedrigen Bahnen voraus. Wie stark ein
+      Objekt gebremst wird, steckt schon in den Bahndaten: Sie verraten, wie schnell es gerade sinkt. Damit rechnen wir
+      die nächsten Monate weiter, jeden Tag neu. Die Vorhersagen werden täglich gespeichert und später mit den
+      tatsächlichen Abstürzen verglichen (unten auf dieser Seite).</p>
+    <p class="muted">Im <a href="./">Globus</a> sind alle Objekte, die in den nächsten 30 Tagen verglühen, orange hervorgehoben.
+      Im <a href="rocket.html">Raketensimulator</a> kannst du dasselbe mit einer eigenen Oberstufe ausprobieren.</p>
+  </details>
 
   <div class="cards">
     <div class="card"><div class="muted">untersucht (Periapsis unter 500 km)</div><div class="big" id="c-total">–</div></div>

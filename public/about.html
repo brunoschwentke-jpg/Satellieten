@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit – Über das Projekt</title>
+  <meta name="description" content="Echte Satelliten und Weltraumschrott im 3D-Globus, ein Raketensimulator und eine Vorhersage, wann Trümmer verglühen.">
+  <style>
+    html, body { margin: 0; background: #05070c; color: #d8dee9;
+      font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+    main { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+    a { color: #7fb6ff; }
+    .muted { color: #8f9bb3; }
+    nav.site { font-size: 13px; margin-bottom: 28px; }
+    nav.site a { margin-right: 14px; text-decoration: none; }
+    nav.site a.here { color: #d8dee9; font-weight: 600; }
+    h1 { font-size: 34px; line-height: 1.15; margin: 0 0 10px; }
+    .lead { font-size: 18px; color: #b8c2d8; margin: 0 0 24px; }
+    h2 { font-size: 20px; margin: 40px 0 10px; }
+    .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+    .part { display: block; background: #0d121c; border: 1px solid #222a3a; border-radius: 10px;
+      padding: 16px; color: inherit; text-decoration: none; transition: border-color .15s, background .15s; }
+    .part:hover { border-color: #4a75b8; background: #111a2a; }
+    .part h3 { margin: 0 0 6px; font-size: 17px; color: #7fb6ff; }
+    .part p { margin: 0; font-size: 14px; color: #b8c2d8; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+    .stat { background: #0d121c; border: 1px solid #222a3a; border-radius: 8px; padding: 10px 12px; }
+    .stat .big { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .stat .muted { font-size: 13px; }
+    ul { padding-left: 20px; } li { margin: 4px 0; }
+    .box { border-left: 3px solid #ffb347; background: rgba(255, 179, 71, 0.06); padding: 10px 14px; border-radius: 0 6px 6px 0; }
+    footer { margin-top: 48px; font-size: 13px; }
+  </style>
+</head>
+<body>
+<main>
+  <nav class="site">
+    <a href="./">Globus</a><a href="rocket.html">Raketensimulator</a><a href="reentry.html">Wiedereintritte</a><a href="about.html" class="here">Über das Projekt</a>
+  </nav>
+
+  <h1>Orbit</h1>
+  <p class="lead">Was kreist gerade über uns, wie kommt eine Rakete überhaupt in den Orbit, und wann fällt der Schrott wieder herunter? Drei Teile, echte Daten, alles im Browser gerechnet.</p>
+
+  <div class="parts">
+    <a class="part" href="./">
+      <h3>Globus</h3>
+      <p>Alle verfolgten Satelliten, Trümmer und Raketenstufen in 3D, mit Zeitregler, engen Annäherungen der nächsten 7 Tage und den nächsten Raketenstarts.</p>
+    </a>
+    <a class="part" href="rocket.html">
+      <h3>Raketensimulator</h3>
+      <p>Eine fiktive zweistufige Rakete mit Schwerkraft, Schub, Luftwiderstand und Erdrotation. Autopilot bis in den Orbit, danach Bahnzerfall bis zum Wiedereintritt.</p>
+    </a>
+    <a class="part" href="reentry.html">
+      <h3>Wiedereintritte</h3>
+      <p>Vorhersage, wann Trümmer und ausgebrannte Raketenstufen in niedrigen Bahnen verglühen, mit Unsicherheitsspanne und Abgleich gegen echte Abstürze.</p>
+    </a>
+  </div>
+
+  <div class="stats" id="stats">
+    <div class="stat"><div class="muted">Satelliten (aktiv)</div><div class="big" id="s-sat">–</div></div>
+    <div class="stat"><div class="muted">Trümmerteile</div><div class="big" id="s-deb">–</div></div>
+    <div class="stat"><div class="muted">Raketenstufen</div><div class="big" id="s-rb">–</div></div>
+    <div class="stat"><div class="muted">Daten aktualisiert</div><div class="big" id="s-age">–</div></div>
+  </div>
+  <p class="muted" id="s-note" style="font-size:13px">Lade aktuelle Zahlen …</p>
+
+  <h2>Worum es geht</h2>
+  <p>Um die Erde kreisen heute Zehntausende künstliche Objekte. Nur ein Teil davon sind funktionierende Satelliten. Der Rest ist Schrott: ausgebrannte Raketenstufen, abgeschaltete Satelliten und Splitter aus Explosionen und Kollisionen. Allein der chinesische Raketentest gegen den Wettersatelliten Fengyun 1C im Jahr 2007 hat Tausende verfolgbare Trümmer erzeugt, und viele davon kreisen bis heute.</p>
+  <p>Dieses Projekt macht das sichtbar. Der Globus zeigt jedes öffentlich verfolgte Objekt an seiner berechneten Position. Der Raketensimulator zeigt, warum es so viel Energie kostet, dort hinzukommen, und warum abgeworfene Stufen selbst zu Schrott werden. Die Wiedereintritts-Vorhersage zeigt die andere Seite: Die dünne Hochatmosphäre bremst alles in niedrigen Bahnen langsam ab, bis es verglüht. Wie lange das dauert, hängt stark von Höhe, Form und Sonnenaktivität ab.</p>
+  <p>Es ist eine Visualisierung mit Vorhersagen, kein Spiel und kein professionelles Warnsystem.</p>
+
+  <h2>Woher die Daten kommen</h2>
+  <ul>
+    <li><b>Bahndaten:</b> <a href="https://celestrak.org/">CelesTrak</a> (General Perturbations im OMM-Format), beruhen auf dem Katalog des US Space Command. Alle 6 Stunden neu geladen, aber höchstens so oft, wie CelesTraks <a href="https://celestrak.org/usage-policy.php">Nutzungsregeln</a> erlauben.</li>
+    <li><b>Annäherungen:</b> CelesTrak SOCRATES Plus, die engsten Begegnungen unter 5 km in den nächsten 7 Tagen.</li>
+    <li><b>Echte Wiedereintritte zum Abgleich:</b> CelesTrak-Satellitenkatalog (Absturzdatum).</li>
+    <li><b>Raketenstarts:</b> <a href="https://thespacedevs.com/llapi">Launch Library 2</a> von The Space Devs.</li>
+    <li><b>Küsten und Grenzen:</b> Natural Earth (gemeinfrei).</li>
+    <li><b>Rechnen im Browser:</b> <a href="https://github.com/shashwatak/satellite-js">satellite.js</a> (SGP4) und <a href="https://threejs.org/">three.js</a> (3D), beide MIT-Lizenz.</li>
+  </ul>
+  <p class="muted">Kein Server, keine Datenbank: Eine geplante GitHub Action lädt die Daten, speichert sie als statische Dateien und veröffentlicht die Seite auf GitHub Pages. Alle Positionen und Vorhersagen rechnet dein Browser selbst.</p>
+
+  <h2>Was das alles nicht kann</h2>
+  <div class="box">
+    <ul>
+      <li><b>Nur verfolgte Objekte.</b> Enthalten ist nur, was Radar und Teleskope verfolgen, in niedrigen Bahnen etwa ab 10 cm Größe. Die ESA schätzt über 1,2 Millionen Trümmer größer als 1 cm. Die fehlen hier komplett.</li>
+      <li><b>Bahndaten sind Näherungen.</b> Das Rechenmodell SGP4 liegt zum Zeitpunkt der Messung typisch etwa 1 km daneben, der Fehler wächst um rund 1 bis 3 km pro Tag. Je weiter der Zeitregler von jetzt weg steht, desto ungenauer die Positionen.</li>
+      <li><b>Annäherungen sind keine Kollisionswarnungen.</b> SOCRATES und die eigene Rechnung nutzen unterschiedliche Bahndaten und weichen oft um Kilometer voneinander ab. Betreiber nutzen genauere, nicht öffentliche Daten.</li>
+      <li><b>Wiedereintritte sind unsicher.</b> Die Luftdichte in 200 bis 400 km Höhe schwankt mit der Sonnenaktivität, die niemand Wochen im Voraus kennt. Auch professionelle Vorhersagen liegen oft um 10 bis 20 % der Restlebensdauer daneben. Deshalb steht neben jedem Datum eine Spanne. Wo ein Objekt herunterkommt, sagt das Modell nicht.</li>
+      <li><b>Der Raketensimulator ist Lehrbuchphysik.</b> Die Rakete ist fiktiv, die Atmosphäre ein Standardmodell, die Flugbahn eine Ebene. Er zeigt Zusammenhänge, keine echte Mission.</li>
+      <li><b>Ausgediente Satelliten fehlen meist.</b> Der Globus lädt aktive Satelliten sowie alles, was als Trümmer (DEB) oder Raketenstufe (R/B) benannt ist. Abgeschaltete Satelliten ohne diese Kennzeichnung sind nicht dabei.</li>
+    </ul>
+  </div>
+
+  <footer class="muted">
+    Quellen der Zahlen auf dieser Seite: <a href="https://www.esa.int/Space_Safety/Space_Debris/ESA_Space_Environment_Report_2025">ESA Space Environment Report 2025</a>, <a href="https://en.wikipedia.org/wiki/SGP4">SGP4 (Wikipedia)</a>.<br>
+    Ein Quartalsprojekt zum Bauen und Lernen. Code: <a href="https://github.com/brunoschwentke-jpg/Satellieten">github.com/brunoschwentke-jpg/Satellieten</a>
+  </footer>
+</main>
+<script>
+  // Aktuelle Zahlen aus derselben meta.json, die auch der Globus lädt. Fehlt sie (lokal ohne fetch), bleibt "–".
+  const fmt = (n) => n.toLocaleString('de-DE');
+  fetch('data/meta.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((m) => {
+    const sum = { satellite: 0, debris: 0, rocket: 0 };
+    for (const g of Object.values(m.groups)) sum[g.kind] = (sum[g.kind] || 0) + g.count;
+    document.getElementById('s-sat').textContent = fmt(sum.satellite);
+    document.getElementById('s-deb').textContent = fmt(sum.debris);
+    document.getElementById('s-rb').textContent = fmt(sum.rocket);
+    const t = new Date(m.generatedAt);
+    const h = Math.max(0, Math.round((Date.now() - t) / 3.6e6));
+    document.getElementById('s-age').textContent = h < 1 ? 'gerade eben' : `vor ${h} h`;
+    document.getElementById('s-note').textContent =
+      `Stand ${t.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}, Quelle: ${m.source}. ` +
+      'Gruppen können sich leicht überschneiden, der Globus zeigt jedes Objekt nur einmal.';
+  }).catch(() => {
+    document.getElementById('s-note').textContent = 'Aktuelle Zahlen konnten nicht geladen werden.';
+  });
+</script>
+</body>
+</html>

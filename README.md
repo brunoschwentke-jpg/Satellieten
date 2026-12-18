@@ -13,6 +13,7 @@ orbit/
 ├─ public/rocket-sim.js                Raketenphysik ohne DOM (km, km/s, ECI-Ebene)
 ├─ public/reentry.html, reentry.js     Wiedereintritts-Vorhersage (Monat 3), Oberfläche
 ├─ public/reentry-sim.js               Bahnzerfall durch Luftwiderstand, ohne DOM
+├─ public/about.html                   Über das Projekt: Einstieg, Story, Datenquellen, Grenzen
 ├─ public/orbit-data.js                Datenschicht im Browser (Laden + SGP4)
 ├─ public/vendor/satellite.es.js       satellite.js 6.0.2 (MIT), lokal statt CDN
 ├─ public/vendor/three.*.js            three.js r187 (MIT) + OrbitControls, lokal statt CDN
