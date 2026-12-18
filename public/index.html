@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit – Datentest</title>
+  <style>
+    body { font: 14px/1.4 system-ui, sans-serif; margin: 0; background: #0b0e14; color: #d8dee9; }
+    header, main { padding: 12px 20px; }
+    header { border-bottom: 1px solid #2a3040; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    .info { color: #8f9bb3; font-size: 13px; }
+    .info b { color: #d8dee9; font-weight: 600; }
+    .stats { display: flex; gap: 24px; flex-wrap: wrap; margin: 10px 0; }
+    .stats div { background: #151a24; padding: 8px 12px; border-radius: 6px; }
+    .stats span { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #1d2330; white-space: nowrap; }
+    th { color: #8f9bb3; font-weight: 500; position: sticky; top: 0; background: #0b0e14; }
+    td.num { text-align: right; }
+    .debris { color: #f0a868; }
+    .satellite { color: #7fc8f8; }
+    .err { color: #ff6b6b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Orbit – Test der Datenpipeline</h1>
+    <div class="info" id="source">Lade Metadaten …</div>
+    <div class="info" id="notes"></div>
+  </header>
+  <main>
+    <div class="stats">
+      <div>Objekte geladen<span id="s-total">–</span></div>
+      <div>Init (json2satrec)<span id="s-init">–</span></div>
+      <div>Alle Positionen berechnen<span id="s-prop">–</span></div>
+      <div>Nicht berechenbar<span id="s-err">–</span></div>
+      <div>Zeit (UTC)<span id="s-time">–</span></div>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>NORAD</th><th>Gruppe</th><th>Breite °</th><th>Länge °</th><th>Höhe km</th><th>Bahndaten-Alter</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

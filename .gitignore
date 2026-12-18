@@ -1,0 +1,17 @@
+node_modules/
+public/data/
+*.tmp
+.DS_Store
+.env
+
+# Lokale Umgebung und Zugangsdaten (nie committen)
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Cache und Logs
+.cache/
+*.log
+npm-debug.log*
