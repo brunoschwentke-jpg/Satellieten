@@ -13,7 +13,9 @@ import { propagate, gstime, eciToGeodetic, radiansToDegrees } from './vendor/sat
 import { loadMeta, loadObjects } from './orbit-data.js';
 
 const EARTH_KM = 6371;
-const REFRESH_FRAMES = 30; // jedes Objekt wird alle ~30 Frames exakt neu berechnet
+const REFRESH_FRAMES = 30;  // bei Echtzeit: jedes Objekt alle ~30 Frames exakt neu berechnet
+const MAX_EXTRAP_S = 5;     // höchstens so viele Simulations-Sekunden linear fortschreiben
+const MAX_OFFSET_MS = 7 * 86_400_000; // Zeitregler: höchstens ±7 Tage von jetzt
 const COLORS = {
   active: '#5fb4ff',
   'iridium-33-debris': '#ffd166',
@@ -93,6 +95,24 @@ fetch('vendor/world-110m.json').then((r) => r.json()).then((world) => {
     new THREE.LineBasicMaterial({ color: 0x6f93bf })));
 }).catch((e) => console.warn('Küstenlinien nicht geladen', e));
 
+// ---------- Simulationszeit ----------
+// Simulationszeit = Startwert + verstrichene echte Zeit × Geschwindigkeit.
+// speed = 1 ist Echtzeit, 60 heißt eine Minute pro Sekunde, negativ läuft rückwärts.
+const clock = { base: Date.now(), realBase: performance.now(), speed: 1, paused: false };
+
+function simNow() {
+  const elapsed = clock.paused ? 0 : performance.now() - clock.realBase;
+  return clock.base + elapsed * clock.speed;
+}
+
+function setClock(baseMs, speed, paused) {
+  clock.base = Math.max(Date.now() - MAX_OFFSET_MS, Math.min(Date.now() + MAX_OFFSET_MS, baseMs));
+  clock.realBase = performance.now();
+  clock.speed = speed;
+  clock.paused = paused;
+  updateTimeUi();
+}
+
 // ---------- Objekte ----------
 let groups = [];   // pro Gruppe: { id, objects, points, pos, vel, t }
 let all = [];      // flache Liste { group, i } für Auswahl und Neuberechnung
@@ -163,8 +183,7 @@ function drawOrbit(obj, date) {
 
 // Klick: nächstes sichtbares Objekt innerhalb von 10 Pixeln, nicht hinter der Erde.
 const tmp = new THREE.Vector3();
-function pick(clientX, clientY) {
-  const nowMs = Date.now();
+function pick(clientX, clientY, nowMs) {
   const w = window.innerWidth, h = window.innerHeight;
   const cam = camera.position;
   let best = null, bestD2 = 10 * 10;
@@ -196,7 +215,7 @@ let downAt = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return; // war ein Drag
-  select(pick(e.clientX, e.clientY));
+  select(pick(e.clientX, e.clientY, simNow()));
 });
 $('i-close').addEventListener('click', () => select(null));
 
@@ -211,8 +230,9 @@ function select(sel) {
   $('i-intl').textContent = o.intlDes || '–';
   $('i-group').textContent = sel.g.label;
   $('i-period').textContent = `${((2 * Math.PI) / o.satrec.no).toFixed(1)} min`;
-  drawOrbit(o, new Date());
-  updateInfo(new Date());
+  const now = new Date(simNow());
+  drawOrbit(o, now);
+  updateInfo(now);
 }
 
 function updateInfo(now) {
@@ -263,13 +283,24 @@ function showMeta(meta) {
 // ---------- Hauptschleife ----------
 function animate() {
   requestAnimationFrame(animate);
-  const now = new Date(), nowMs = now.getTime();
+  let nowMs = simNow();
+  // Am Rand des erlaubten Bereichs anhalten.
+  const offset = nowMs - Date.now();
+  if (!clock.paused && Math.abs(offset) > MAX_OFFSET_MS) {
+    setClock(nowMs, clock.speed, true);
+    nowMs = simNow();
+  }
+  const now = new Date(nowMs);
 
   earth.rotation.y = gstime(now);
 
   if (all.length) {
-    // 1) Ein Teil der Objekte bekommt eine exakte SGP4-Position.
-    const chunk = Math.ceil(all.length / REFRESH_FRAMES);
+    // 1) Ein Teil der Objekte bekommt eine exakte SGP4-Position. Je schneller die Zeit läuft,
+    //    desto größer der Teil, damit kein Objekt mehr als MAX_EXTRAP_S Sekunden fortgeschrieben
+    //    wird. Ab etwa 300× wird jeden Frame alles neu gerechnet.
+    const simSecPerFrame = clock.paused ? 0 : Math.abs(clock.speed) / 60;
+    const frames = Math.max(1, Math.min(REFRESH_FRAMES, Math.floor(MAX_EXTRAP_S / simSecPerFrame)));
+    const chunk = Math.ceil(all.length / frames);
     for (let n = 0; n < chunk; n++) {
       const { g, i } = all[cursor];
       refresh(g, i, now);
@@ -298,13 +329,64 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-let lastSecond = -1;
+// ---------- Zeitregler ----------
+const SPEEDS = [
+  { label: '−1 h/s', speed: -3600 }, { label: '−1 min/s', speed: -60 }, { label: 'Pause', speed: 0 },
+  { label: '1×', speed: 1 }, { label: '1 min/s', speed: 60 }, { label: '10 min/s', speed: 600 },
+  { label: '1 h/s', speed: 3600 },
+];
+const speedButtons = SPEEDS.map(({ label, speed }) => {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.addEventListener('click', () => {
+    if (speed === 0) setClock(simNow(), clock.speed, true);
+    else setClock(simNow(), speed, false);
+  });
+  $('speeds').appendChild(b);
+  return { b, speed };
+});
+$('now').addEventListener('click', () => { setClock(Date.now(), 1, false); refreshAll(); });
+
+// Schieberegler: Versatz zur echten Zeit in Minuten (±24 h). Ziehen springt sofort.
+const slider = $('offset');
+let dragging = false;
+slider.addEventListener('input', () => {
+  dragging = true;
+  setClock(Date.now() + Number(slider.value) * 60_000, clock.speed, clock.paused);
+  refreshAll();
+});
+slider.addEventListener('change', () => { dragging = false; });
+
+// Nach einem Sprung alle Positionen sofort exakt rechnen (sonst stimmt die Fortschreibung nicht).
+function refreshAll() {
+  const now = new Date(simNow());
+  for (const { g, i } of all) refresh(g, i, now);
+  if (selected) { drawOrbit(selected.g.objects[selected.i], now); updateInfo(now); }
+}
+
+function fmtOffset(ms) {
+  const sign = ms < 0 ? '−' : '+', a = Math.abs(ms);
+  if (a < 60_000) return 'Echtzeit';
+  const h = a / 3_600_000;
+  return h < 1 ? `${sign}${Math.round(a / 60_000)} min` : h < 48 ? `${sign}${h.toFixed(1)} h` : `${sign}${(h / 24).toFixed(1)} Tage`;
+}
+
+function updateTimeUi() {
+  const nowMs = simNow(), offset = nowMs - Date.now();
+  $('clock').textContent = `${new Date(nowMs).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+  const live = !clock.paused && clock.speed === 1 && Math.abs(offset) < 60_000;
+  $('offset-text').textContent = live ? 'Echtzeit' : `${fmtOffset(offset)} zur echten Zeit`
+    + (clock.paused ? ', angehalten' : '');
+  $('accuracy').style.display = Math.abs(offset) > 86_400_000 ? 'block' : 'none';
+  if (!dragging) slider.value = Math.max(-1440, Math.min(1440, Math.round(offset / 60_000)));
+  for (const { b, speed } of speedButtons) {
+    b.classList.toggle('on', speed === 0 ? clock.paused : !clock.paused && clock.speed === speed);
+  }
+}
+
 setInterval(() => {
-  const now = new Date();
-  if (now.getSeconds() === lastSecond) return;
-  lastSecond = now.getSeconds();
-  $('clock').textContent = `${now.toISOString().slice(0, 19).replace('T', ' ')} UTC`;
-  if (selected) updateInfo(now);
+  updateTimeUi();
+  if (selected) updateInfo(new Date(simNow()));
 }, 200);
 
 async function main() {
@@ -316,8 +398,7 @@ async function main() {
   all = groups.flatMap((g) => g.objects.map((_, i) => ({ g, i })));
 
   // Startzustand einmal komplett berechnen, danach schrittweise.
-  const now = new Date();
-  for (const { g, i } of all) refresh(g, i, now);
+  refreshAll();
 
   buildLegend();
   $('status').remove();

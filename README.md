@@ -43,6 +43,7 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 - Punkte liegen im raumfesten ECI-System (so rechnet SGP4), die Erde dreht sich darunter um den Winkel GMST.
 - Alle ~19.600 Objekte auf einmal kosten ~50 ms. Deshalb rechnet jeder Frame nur 1/30 der Objekte exakt neu, dazwischen wird jede Position mit ihrer Geschwindigkeit fortgeschrieben. Abweichung dadurch unter 1 km.
 - Klick auf einen Punkt zeigt Details und die Umlaufbahn.
+- Zeitregler: Schieberegler ±24 h, Geschwindigkeiten bis ±1 h pro Sekunde, Grenze ±7 Tage. Je schneller, desto mehr Objekte pro Frame exakt gerechnet (ab ~300× alle), damit nichts mehr als 5 s fortgeschrieben wird.
 
 ## Datenquelle und Grenzen
 
