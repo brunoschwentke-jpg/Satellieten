@@ -162,13 +162,17 @@ function handleHeldKeys(frameDt) {
 // ---------- Simulation ----------
 function simulate(frameDt) {
   const auto = $('auto').checked;
-  advance(rocket, frameDt * warp, auto ? (r) => autopilot(r) : null);
+  // Spurpunkte innerhalb der Teilschritte setzen, nicht nur einmal pro Bild: Bei 50.000× liegen
+  // sonst 800 s zwischen zwei Punkten und die gerade Verbindung schneidet durch die Erde.
+  const every = warp > 500 ? 30 : TRACK_EVERY;
+  advance(rocket, frameDt * warp, auto ? (r) => autopilot(r) : null, (r) => {
+    if (r.state === 'flying' && r.t - lastTrackT >= every) {
+      track.push([r.x, r.y, r.earthAngle, r.mission]); // mit Erdwinkel, für die bodenfeste Spur
+      lastTrackT = r.t;
+    }
+  });
+  if (track.length > 20000) track.splice(0, track.length - 20000);
   if (rocket.retro && totalFuel(rocket) <= 0) { rocket.retro = false; rocket.throttle = 0; }
-  if (rocket.state === 'flying' && rocket.t - lastTrackT >= TRACK_EVERY) {
-    track.push([rocket.x, rocket.y, rocket.earthAngle, rocket.mission]); // mit Erdwinkel, für die bodenfeste Spur
-    lastTrackT = rocket.t;
-    if (track.length > 20000) track.splice(0, track.length - 20000);
-  }
   // Auf der Rampe dreht die Rakete mit der Erde mit. Die Flugspur beginnt erst beim Abheben,
   // sonst würde sie eine Sehne quer durch den Boden zum alten Startpunkt ziehen.
   if (rocket.state === 'ready') track = [[rocket.x, rocket.y, rocket.earthAngle]];
