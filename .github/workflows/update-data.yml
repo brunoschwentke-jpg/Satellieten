@@ -38,7 +38,7 @@ jobs:
           mkdir -p public/data
           BASE="${{ steps.pages.outputs.base_url }}/data"
           if curl -fsS "$BASE/meta.json" -o public/data/meta.json; then
-            for f in $(node -e "const m=require('./public/data/meta.json');console.log([...Object.values(m.groups).map(g=>g.file), m.conjunctions?.file].filter(Boolean).join(' '))"); do
+            for f in $(node -e "const m=require('./public/data/meta.json');console.log([...Object.values(m.groups).map(g=>g.file), m.conjunctions?.file, m.newObjects?.file, m.launches?.file].filter(Boolean).join(' '))"); do
               curl -fsS "$BASE/$f" -o "public/data/$f" || rm -f public/data/meta.json
             done
           else
@@ -59,6 +59,12 @@ jobs:
       - name: Wiedereintritte mitschreiben
         continue-on-error: true
         run: node scripts/reentry-log.mjs
+
+      # Startpläne von Launch Library 2 (höchstens 1x pro Stunde, 2 Anfragen).
+      # Ein Fehler hier verhindert die Veröffentlichung nicht, der alte Stand bleibt.
+      - name: Startpläne laden
+        continue-on-error: true
+        run: node scripts/fetch-launches.mjs
 
       # Ohne jegliche Daten nicht veröffentlichen, sonst wäre die Live-Seite leer.
       - name: Daten vorhanden?
