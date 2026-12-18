@@ -1,12 +1,11 @@
-// Raketensimulator, Schritt 1: Oberfläche und Zeichnen. Die Physik steckt in rocket-sim.js.
+// Raketensimulator: Oberfläche und Zeichnen. Die Physik steckt in rocket-sim.js.
 import {
-  R_EARTH, G0, DEFAULT_ROCKET, DEFAULT_OPTIONS, ORBIT_MIN_ALT, createRocket, step, autopilot, orbitOf,
+  R_EARTH, G0, DEFAULT_ROCKET, DEFAULT_OPTIONS, ORBIT_MIN_ALT, PAD_LON, createRocket, advance, autopilot, orbitOf,
   predictPath, altitude, speed, mass, thrustAccel, thrustDirection, inOrbit, airVelocity,
   currentStage, separate, stageDeltaV, totalFuel,
 } from './rocket-sim.js';
 
-const DT = 0.05;                 // s, Physik-Zeitschritt
-const WARPS = [1, 5, 25, 100, 500];
+const WARPS = [1, 5, 25, 100, 500, 5000, 50000];
 const TRACK_EVERY = 1;           // s Simulationszeit zwischen zwei Punkten der Flugspur
 
 const $ = (id) => document.getElementById(id);
@@ -116,6 +115,12 @@ $('stage-remove').addEventListener('click', () => {
   reset();
 });
 $('stage-sep').addEventListener('click', () => separate(rocket));
+$('retro').addEventListener('click', toggleRetro);
+$('cam-reset').addEventListener('click', () => { panX = panY = 0; userZoom = null; });
+function toggleRetro() {
+  rocket.retro = !rocket.retro;
+  if (rocket.retro) { $('auto').checked = false; rocket.throttle = 1; } else rocket.throttle = 0;
+}
 $('defaults').addEventListener('click', () => { params = cloneParams(DEFAULT_ROCKET); options = { ...DEFAULT_OPTIONS }; reset(); });
 $('view-follow').addEventListener('click', () => setView('follow'));
 $('view-earth').addEventListener('click', () => setView('earth'));
@@ -128,11 +133,17 @@ canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   userZoom = currentScale() * Math.exp(-e.deltaY * 0.0015);
 }, { passive: false });
+// Freie Kamera: mit gedrückter Maus verschieben
+let panX = 0, panY = 0, drag = null;
+canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX - panX, y: e.clientY - panY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => { if (drag) { panX = e.clientX - drag.x; panY = e.clientY - drag.y; } });
+canvas.addEventListener('pointerup', () => { drag = null; });
 
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.target.type === 'number') return;
   if (e.key === ' ') { rocket.throttle = 1; e.preventDefault(); }
-  if (e.key === 'x' || e.key === 'X') rocket.throttle = 0;
+  if (e.key === 'x' || e.key === 'X') { rocket.throttle = 0; rocket.retro = false; }
+  if (e.key === 'r' || e.key === 'R') toggleRetro();
   if (e.key === 'z' || e.key === 'Z') rocket.throttle = 1;
   if (e.key === 's' || e.key === 'S') separate(rocket);
   if (e.key === '.') setWarp(WARPS[Math.min(WARPS.length - 1, WARPS.indexOf(warp) + 1)]);
@@ -150,22 +161,50 @@ function handleHeldKeys(frameDt) {
 
 // ---------- Simulation ----------
 function simulate(frameDt) {
-  const simDt = frameDt * warp;
-  const n = Math.min(5000, Math.ceil(simDt / DT));
   const auto = $('auto').checked;
-  for (let i = 0; i < n; i++) {
-    if (auto && rocket.state !== 'crashed') autopilot(rocket);
-    step(rocket, simDt / n);
-    if (rocket.state === 'flying' && rocket.t - lastTrackT >= TRACK_EVERY) {
-      track.push([rocket.x, rocket.y, rocket.earthAngle]); // mit Erdwinkel, für die bodenfeste Spur
-      lastTrackT = rocket.t;
-      if (track.length > 20000) track.splice(0, track.length - 20000);
-    }
+  advance(rocket, frameDt * warp, auto ? (r) => autopilot(r) : null);
+  if (rocket.retro && totalFuel(rocket) <= 0) { rocket.retro = false; rocket.throttle = 0; }
+  if (rocket.state === 'flying' && rocket.t - lastTrackT >= TRACK_EVERY) {
+    track.push([rocket.x, rocket.y, rocket.earthAngle, rocket.mission]); // mit Erdwinkel, für die bodenfeste Spur
+    lastTrackT = rocket.t;
+    if (track.length > 20000) track.splice(0, track.length - 20000);
   }
   // Auf der Rampe dreht die Rakete mit der Erde mit. Die Flugspur beginnt erst beim Abheben,
   // sonst würde sie eine Sehne quer durch den Boden zum alten Startpunkt ziehen.
   if (rocket.state === 'ready') track = [[rocket.x, rocket.y, rocket.earthAngle]];
+  brakeForReentry();
 }
+
+// Zeitraffer automatisch bremsen, wenn etwas in die dichte Luft sinkt, damit man es sieht
+function brakeForReentry() {
+  let limit = Infinity;
+  for (const b of [rocket, ...rocket.debris]) {
+    if (b.state !== 'flying') continue;
+    const o = orbitOf(b), alt = altitude(b);
+    if (o.vRadial >= 0 || o.periAlt > ORBIT_MIN_ALT) continue; // steigt oder bleibt sicher im Orbit
+    if (alt < 130) limit = Math.min(limit, 25);
+    else if (alt < 300) limit = Math.min(limit, 500);
+  }
+  if (warp > limit) { setWarp(limit); flash = 'Zeitraffer gebremst: Wiedereintritt'; flashUntil = performance.now() + 4000; }
+}
+let flash = '', flashUntil = 0;
+
+// Land oder Meer am Äquator: Schnittpunkte der Küstenlinien mit dem Äquator (Natural Earth 1:110m)
+let equatorLand = null;
+fetch('vendor/world-110m.json').then((res) => res.json()).then((world) => {
+  const xs = [];
+  for (const line of world.coast) {
+    for (let i = 1; i < line.length; i++) {
+      const [x1, y1] = line[i - 1], [x2, y2] = line[i];
+      if ((y1 > 0) !== (y2 > 0) && Math.abs(x2 - x1) < 180) xs.push(x1 + ((0 - y1) * (x2 - x1)) / (y2 - y1));
+    }
+  }
+  xs.sort((a, b) => a - b);
+  equatorLand = [];
+  for (let i = 0; i + 1 < xs.length; i += 2) equatorLand.push([xs[i], xs[i + 1]]); // abwechselnd Land/Meer
+}).catch(() => { equatorLand = null; });
+const surfaceAt = (lon) => (!equatorLand ? '' : equatorLand.some(([a, b]) => lon >= a && lon <= b) ? 'an Land' : 'im Meer');
+const fmtLon = (lon) => `${nf(Math.abs(lon), 1)}° ${lon < 0 ? 'W' : 'O'}`;
 
 // ---------- Ansicht ----------
 let W = 0, H = 0, dpr = 1;
@@ -196,7 +235,7 @@ function makeTransform() {
     phi = Math.PI / 2 - Math.atan2(rocket.y, rocket.x); // lokales "oben" zeigt nach oben
   }
   const c = Math.cos(phi), sn = Math.sin(phi);
-  const ox = W / 2, oy = viewMode === 'follow' ? H * 0.6 : H / 2;
+  const ox = W / 2 + panX, oy = (viewMode === 'follow' ? H * 0.6 : H / 2) + panY;
   return {
     s,
     pt: (x, y) => {
@@ -266,7 +305,8 @@ function draw() {
   // von der Rampe aus sieht. "Ganze Erde": raumfest, passend zur gestrichelten Kepler-Bahn.
   let pts = track;
   if (viewMode === 'follow') {
-    pts = track.map(([x, y, ang]) => {
+    // nur die letzten 45 Minuten, sonst kreuzen sich nach vielen Umläufen die Bodenspuren
+    pts = track.filter((p) => !(p[3] < rocket.mission - 2700)).map(([x, y, ang]) => {
       const d = rocket.earthAngle - ang, c = Math.cos(d), sn = Math.sin(d);
       return [x * c - y * sn, x * sn + y * c];
     });
@@ -317,14 +357,37 @@ function niceKm(x) {
 
 // ---------- Anzeige ----------
 function fmtTime(s) {
-  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = Math.floor(s % 60);
-  return `T+ ${h ? h + ':' : ''}${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60, sec = Math.floor(s % 60);
+  return `T+ ${d ? d + ' d ' : ''}${h || d ? h + ':' : ''}${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+// Was mit Rakete und Stufen passiert ist: Wiedereintritt und Aufschlag
+function eventLines() {
+  const out = [];
+  const bodies = [{ b: rocket, name: rocket.stage < rocket.stages.length ? 'Rakete' : 'Nutzlast', t0: 0 },
+    ...rocket.debris.map((d) => ({ b: d, name: d.name, t0: d.t0 }))];
+  for (const { b, name, t0 } of bodies) {
+    if (b.impact) {
+      out.push(`${name}: ${b.reentry ? `Wiedereintritt ${fmtTime(t0 + b.reentry.t)}, Reste aufgeschlagen` : 'aufgeschlagen'} bei ${fmtLon(b.impact.lon)} ${surfaceAt(b.impact.lon)} (${nf(b.impact.speed * 1000, 0)} m/s, max. ${nf(b.maxDecel * 1000 / G0, 1)} g)`);
+    } else if (b.reentry && b.state === 'flying') {
+      out.push(`${name}: im Wiedereintritt seit ${fmtTime(t0 + b.reentry.t)}, Höhe ${nf(altitude(b), 0)} km`);
+    } else if (b !== rocket && b.state === 'flying' && orbitOf(b).periAlt > ORBIT_MIN_ALT) {
+      out.push(`${name}: im Orbit ${nf(orbitOf(b).periAlt, 0)} × ${nf(orbitOf(b).apoAlt, 0)} km, sinkt durch Restluft`);
+    }
+  }
+  return out;
 }
 const fmtAlt = (km) => (Number.isFinite(km) ? `${nf(km, km < 10 ? 2 : 1)} km` : '∞ (Fluchtbahn)');
 
 function updatePanel() {
   const r = rocket, o = orbitOf(r), flying = r.state === 'flying';
-  $('t-time').textContent = fmtTime(r.t);
+  $('t-time').textContent = fmtTime(r.mission);
+  const ev = eventLines();
+  $('events').replaceChildren(...ev.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  $('events').style.display = ev.length ? '' : 'none';
+  $('flash').textContent = performance.now() < flashUntil ? flash : '';
+  $('retro').classList.toggle('on', !!r.retro);
+  $('retro').disabled = r.state !== 'flying' || totalFuel(r) <= 0;
   $('t-alt').textContent = fmtAlt(Math.max(0, altitude(r)));
   $('t-v').textContent = `${nf(speed(r), 3)} km/s`;
   $('t-vair').textContent = `${nf(Math.hypot(...airVelocity(r)), 3)} km/s`;
@@ -361,7 +424,13 @@ function updatePanel() {
     else if (totalFuel(r) <= 0) text = 'Treibstoff leer, fällt zurück';
     else text = 'Im Flug (noch suborbital)';
   }
-  if (r.state === 'crashed') { text = `Aufgeschlagen (max. ${nf(r.maxAlt, 0)} km hoch)`; cls = 'bad'; }
+  if (r.state === 'crashed') {
+    text = r.impact && r.maxAlt > ORBIT_MIN_ALT && r.reentry
+      ? `Wieder eingetreten, Reste bei ${fmtLon(r.impact.lon)} ${surfaceAt(r.impact.lon)}`
+      : `Aufgeschlagen (max. ${nf(r.maxAlt, 0)} km hoch)`;
+    cls = 'bad';
+  }
+  if (r.retro && r.state === 'flying') text = 'Bremszündung: Schub gegen die Flugrichtung · ' + text;
   if ($('auto').checked && r.ap && r.state !== 'crashed') {
     text += ` · Autopilot: ${{ ascent: 'Aufstieg', coast: 'Gleiten zur Apoapsis', circularize: 'Kreisbahn', done: 'fertig' }[r.ap]}`;
   }

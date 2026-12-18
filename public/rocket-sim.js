@@ -14,6 +14,9 @@ export const MU = 398600.4418;  // Gravitationsparameter der Erde, km³/s²
 export const R_EARTH = 6371;    // km, gleicher Wert wie im Globus
 export const G0 = 9.80665;      // m/s², nur für Isp und g-Anzeige
 export const ORBIT_MIN_ALT = 100; // km: Periapsis darüber gilt als "Orbit erreicht"
+export const REENTRY_ALT = 120;  // km: darunter beginnt der eigentliche Wiedereintritt
+// Startplatz am Äquator. 154° W ist die Position, von der Sea Launch tatsächlich gestartet ist.
+export const PAD_LON = -154;
 export const OMEGA_EARTH = 7.2921159e-5; // rad/s, Erddrehung (siderisch) -> 0,465 km/s am Äquator
 
 // Luftdichte: stückweise exponentielles Modell nach Vallado (aus US Standard Atmosphere 1976).
@@ -58,7 +61,8 @@ export function createRocket(params = DEFAULT_ROCKET, options = DEFAULT_OPTIONS)
     options: { ...DEFAULT_OPTIONS, ...options },
     x: 0, y: R_EARTH, vx: -w * R_EARTH, vy: 0, // auf der Rampe dreht die Rakete mit der Erde mit
     earthAngle: 0,      // rad, wie weit sich die Erde seit dem Start gedreht hat (für Startplatz)
-    t: 0,               // s seit Zündung
+    t: 0,               // s Flugzeit (zählt nur im Flug)
+    mission: 0,         // s seit dem Abheben, für Ereignisse
     throttle: 0,        // 0..1
     pitch: 90,          // Grad gegen den lokalen Horizont: 90 = senkrecht, 0 = waagerecht nach Osten
     state: 'ready',     // ready | flying | crashed
@@ -101,6 +105,10 @@ export function localFrame(r) {
 }
 
 export function thrustDirection(r) {
+  if (r.retro) { // Bremszündung: genau gegen die Flugrichtung
+    const v = speed(r);
+    if (v > 0) return { dx: -r.vx / v, dy: -r.vy / v };
+  }
   const { ux, uy, ex, ey } = localFrame(r);
   const p = r.pitch * Math.PI / 180;
   return { dx: Math.cos(p) * ex + Math.sin(p) * ux, dy: Math.cos(p) * ey + Math.sin(p) * uy };
@@ -120,6 +128,7 @@ export function separate(r) {
   r.debris.push({
     name: `Stufe ${r.stage + 1}`, mass: st.dryMass + st.fuel, options: r.options,
     diameter: r.diameter, cd: r.cd, x: r.x, y: r.y, vx: r.vx, vy: r.vy, state: 'flying', t: 0,
+    maxQ: 0, maxDecel: 0, t0: r.mission, // t0: Missionszeit der Trennung
   });
   r.stage++;
   return true;
@@ -137,7 +146,61 @@ function integrate(b, m, ax, ay, dt) {
   b.vx += dt / 6 * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
   b.vy += dt / 6 * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]);
   b.t += dt;
-  if (Math.hypot(b.x, b.y) <= R_EARTH) { b.state = 'crashed'; b.vx = b.vy = 0; }
+}
+
+// Geografische Länge (Grad) eines Punkts: Startplatz plus Winkel gegenüber der gedrehten Erde
+export function longitudeOf(x, y, earthAngle) {
+  let lon = PAD_LON + ((Math.atan2(y, x) - Math.PI / 2 - earthAngle) * 180) / Math.PI;
+  return ((((lon + 180) % 360) + 360) % 360) - 180;
+}
+
+// Schritt plus Ereignisse: Wiedereintritt (unter 120 km, sinkend) und Aufschlag
+function integrateBody(b, m, ax, ay, dt, earthAngle) {
+  const alt0 = Math.hypot(b.x, b.y) - R_EARTH;
+  integrate(b, m, ax, ay, dt);
+  const alt = Math.hypot(b.x, b.y) - R_EARTH;
+  if (b.options.drag && alt < 100) {
+    const [dx, dy, q] = dragAt(b, m, b.x, b.y, b.vx, b.vy);
+    b.maxQ = Math.max(b.maxQ || 0, q);
+    b.maxDecel = Math.max(b.maxDecel || 0, Math.hypot(dx, dy));
+  }
+  if (alt0 >= REENTRY_ALT && alt < REENTRY_ALT && !b.reentry && b.state === 'flying' && b.t > 60) {
+    b.reentry = { t: b.t, speed: Math.hypot(b.vx, b.vy), lon: longitudeOf(b.x, b.y, earthAngle) };
+  }
+  if (alt <= 0) {
+    const [avx, avy] = airVelocity(b);
+    b.impact = { t: b.t, speed: Math.hypot(avx, avy), lon: longitudeOf(b.x, b.y, earthAngle) };
+    b.state = 'crashed'; b.vx = b.vy = 0; b.q = 0;
+    b.groundAngle = Math.atan2(b.y, b.x) - earthAngle; // liegt ab jetzt fest auf der drehenden Erde
+  }
+}
+
+// Passende Schrittweite: fein beim Schub und in der Luft, grob im Orbit
+export function stepSize(b, thrusting) {
+  if (thrusting || b.state === 'ready') return 0.05;
+  const alt = Math.hypot(b.x, b.y) - R_EARTH;
+  return alt < 150 ? 0.2 : alt < 400 ? 2 : 10;
+}
+
+// Simuliert T Sekunden für Rakete und alle abgeworfenen Stufen, jeweils mit eigener Schrittweite.
+// control(r) wird vor jedem Raketen-Teilschritt aufgerufen (z. B. Autopilot).
+export function advance(r, T, control) {
+  const angle0 = r.earthAngle, w = omegaOf(r);
+  let left = T;
+  for (let i = 0; left > 1e-9 && i < 200000; i++) {
+    if (control && r.state !== 'crashed') control(r);
+    const h = Math.min(left, stepSize(r, r.state !== 'crashed' && (r.throttle > 0 || r.state === 'ready')));
+    stepRocket(r, h);
+    left -= h;
+  }
+  for (const d of r.debris) {
+    let el = 0;
+    for (let i = 0; d.state === 'flying' && el < T - 1e-9 && i < 200000; i++) {
+      const h = Math.min(T - el, stepSize(d, false));
+      el += h;
+      integrateBody(d, d.mass, 0, 0, h, angle0 + w * el);
+    }
+  }
 }
 
 const omegaOf = (r) => (r.options.rotation ? OMEGA_EARTH : 0);
@@ -177,9 +240,20 @@ function sitOnPad(r) {
 
 // Ein Zeitschritt (RK4). Schub ist während des Schritts konstant, danach sinkt die Masse.
 export function step(r, dt) {
+  for (const d of r.debris) if (d.state === 'flying') integrateBody(d, d.mass, 0, 0, dt, r.earthAngle + omegaOf(r) * dt);
+  stepRocket(r, dt);
+}
+
+function stepRocket(r, dt) {
   r.earthAngle += omegaOf(r) * dt;
-  for (const d of r.debris) if (d.state === 'flying') integrate(d, d.mass, 0, 0, dt);
-  if (r.state === 'crashed') return;
+  if (r.state !== 'ready') r.mission += dt; // Missionszeit seit dem Abheben, läuft auch nach dem Aufschlag
+  if (r.state === 'crashed') {
+    if (r.groundAngle !== undefined) { // Wrack dreht mit der Erde mit
+      const w = omegaOf(r), ang = r.groundAngle + r.earthAngle;
+      r.x = R_EARTH * Math.cos(ang); r.y = R_EARTH * Math.sin(ang); r.vx = -w * r.y; r.vy = w * r.x;
+    }
+    return;
+  }
   // Leere Stufe automatisch abwerfen (nicht die letzte, die bleibt am Satelliten)
   const cur = currentStage(r);
   if (r.options.autoStage && cur && cur.fuel <= 0 && r.stage < r.stages.length - 1) separate(r);
@@ -203,7 +277,8 @@ export function step(r, dt) {
     r.state = 'flying';
   }
 
-  integrate(r, m, ax, ay, dt);
+  integrateBody(r, m, ax, ay, dt, r.earthAngle);
+  if (r.state === 'crashed') { r.q = 0; r.dragAccel = 0; return; }
 
   // Anzeige: Staudruck, Widerstand und Verluste (bezogen auf die Flugrichtung)
   const [dax, day, q] = dragAt(r, mass(r), r.x, r.y, r.vx, r.vy);
