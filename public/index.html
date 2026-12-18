@@ -35,6 +35,18 @@
     #info { display: none; flex: none; max-height: 55%; overflow: auto; }
     .conj-info { display: none; margin-top: 8px; padding: 6px 8px; border-left: 3px solid #ff3355;
       background: rgba(255, 51, 85, 0.08); font-size: 12px; }
+    #launches { display: none; flex: 0 1 auto; max-height: 48%; min-height: 0; flex-direction: column; overflow: hidden; }
+    #launches h2 { font-size: 14px; margin: 0 0 4px; }
+    #launches ul { list-style: none; margin: 6px 0 4px; padding: 0; overflow-y: auto; min-height: 0; flex: 1; }
+    #launches li { padding: 4px 6px; border-radius: 4px; cursor: pointer; border-bottom: 1px solid #1d2330; }
+    #launches li:hover, #launches li.sel { background: #1b2232; }
+    .l-head { display: flex; gap: 6px; align-items: baseline; font-variant-numeric: tabular-nums; }
+    .l-head .cd { color: #ffb347; font-weight: 600; }
+    .badge { font-size: 10px; padding: 0 4px; border-radius: 3px; border: 1px solid #3a4560; color: #b8c2d8; }
+    .badge.go { border-color: #3f8f5a; color: #7fdc9a; }
+    .l-more { display: none; margin-top: 4px; font-size: 12px; }
+    #launches li.sel .l-more { display: block; }
+    .l-more a { color: #8fb8ff; }
     #conj { display: none; margin-top: auto; min-height: 0; flex-direction: column; overflow: hidden; }
     #conj h2 { font-size: 14px; margin: 0 0 4px; }
     #conj ul { list-style: none; margin: 6px 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1; }
@@ -68,7 +80,7 @@
     </div>
     <div class="legend" id="legend"></div>
     <div class="muted" style="margin-top:6px">Globus ziehen: drehen · Scrollen: zoomen · Klick: Objekt wählen</div>
-    <div style="margin-top:6px"><a href="rocket.html" style="color:#7fb6ff">Raketensimulator</a> · <a href="reentry.html" style="color:#7fb6ff">Wiedereintritte</a></div>
+    <div style="margin-top:6px"><a href="rocket.html" style="color:#7fb6ff">Raketensimulator</a> · <a href="reentry.html" style="color:#7fb6ff">Wiedereintritte</a> · <a href="abwehr.html" style="color:#7fb6ff">Flugbahn und Abfangen</a></div>
   </div>
 
   <div id="right">
@@ -83,9 +95,17 @@
       <tr><td class="muted">Geschwindigkeit</td><td id="i-vel"></td></tr>
       <tr><td class="muted">Umlaufzeit</td><td id="i-period"></td></tr>
       <tr><td class="muted">Bahndaten-Alter</td><td id="i-age"></td></tr>
+      <tr id="i-launch-row" style="display:none"><td class="muted">Gestartet</td><td id="i-launch"></td></tr>
     </table>
     <div class="conj-info" id="i-conj"></div>
     <button id="i-close">Schließen</button>
+  </div>
+
+  <div class="panel" id="launches">
+    <h2>Nächste Raketenstarts</h2>
+    <div class="muted small" id="l-source"></div>
+    <ul id="l-list"></ul>
+    <div class="muted small">Klick: Globus dreht zum Startplatz (orange). Keine Live-Telemetrie: gezeigt werden Startplatz und Countdown, nicht die Rakete im Flug.</div>
   </div>
 
   <div class="panel" id="conj">

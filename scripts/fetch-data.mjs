@@ -40,6 +40,12 @@ const SOCRATES_URL = 'https://celestrak.org/SOCRATES/sort-minRange.csv';
 const CONJ_FILE = path.join(DATA_DIR, 'conjunctions.json');
 const CONJ_MAX = 1000;
 
+// Neu gestartete Objekte (CelesTrak-Gruppe "Last 30 Days' Launches"). Eigene Datei, nicht in
+// groupOrder: Die Objekte stecken meist schon in den Gruppen oben und werden im Globus nur
+// hervorgehoben. Neue Objekte, die in keiner Gruppe sind, zeigt der Globus zusätzlich.
+const NEW_QUERY = 'GROUP=last-30-days';
+const NEW_FILE = path.join(DATA_DIR, 'new-objects.json');
+
 // Nur diese OMM-Felder braucht satellite.js (json2satrec) plus Name/ID für die Anzeige.
 const TEXT_FIELDS = ['OBJECT_NAME', 'OBJECT_ID', 'EPOCH'];
 const NUM_FIELDS = [
@@ -51,7 +57,7 @@ const force = process.argv.includes('--force');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Minimaler CSV-Parser mit Unterstützung für "Felder, mit Komma" und "" als Escape.
-function parseCsv(text) {
+export function parseCsv(text) {
   const rows = [];
   let row = [];
   let field = '';
@@ -190,6 +196,33 @@ async function main() {
       failed = true;
       break;
     }
+  }
+
+  // Neu gestartete Objekte (gleiche 2-h-Regel, nur wenn bisher alles geklappt hat).
+  const prevNew = meta.newObjects;
+  const newAge = prevNew ? now - Date.parse(prevNew.fetchedAt) : Infinity;
+  if (!failed && (force || newAge >= MIN_AGE_MS)) {
+    try {
+      if (!firstRequest) await sleep(PAUSE_MS);
+      firstRequest = false;
+      const { url, objects } = await fetchGroup({ id: 'last-30-days', query: NEW_QUERY });
+      await writeJson(NEW_FILE, objects);
+      meta.newObjects = {
+        label: 'Neu gestartet (letzte 30 Tage)',
+        file: 'new-objects.json',
+        count: objects.length,
+        fetchedAt: new Date().toISOString(),
+        sourceUrl: url,
+      };
+      console.log(`   Neue Objekte: ${objects.length} gespeichert.`);
+    } catch (err) {
+      console.error(`!! ${err.message}`);
+      console.error('!! Abbruch: keine weiteren Anfragen an CelesTrak. Alter Cache bleibt erhalten.');
+      process.exitCode = 1;
+      failed = true;
+    }
+  } else if (!failed) {
+    console.log(`   Neue Objekte: Cache ist ${Math.round(newAge / 60000)} min alt, überspringe.`);
   }
 
   // Annäherungen (nur wenn bisher alles geklappt hat, gleiche 2-h-Regel).
