@@ -10,9 +10,9 @@
     canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     .panel { position: fixed; background: rgba(12, 16, 24, 0.86); border: 1px solid #222a3a;
       border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(6px); }
-    #ctrl { top: 12px; left: 12px; width: 270px; }
+    #ctrl { top: 12px; left: 12px; width: 270px; max-height: calc(100% - 50px); overflow-y: auto; }
     #tele { top: 12px; right: 12px; width: 230px; }
-    #note { bottom: 12px; left: 12px; max-width: 520px; font-size: 12px; }
+    #note { bottom: 40px; right: 12px; max-width: 420px; font-size: 11px; }
     h1 { font-size: 16px; margin: 0 0 2px; }
     h2 { font-size: 13px; margin: 10px 0 4px; }
     a { color: #7fb6ff; }
@@ -43,7 +43,7 @@
 
   <div class="panel" id="ctrl">
     <h1>Raketensimulator</h1>
-    <div class="muted">Schritt 1: Schwerkraft und Schub · <a href="./">zum Globus</a></div>
+    <div class="muted">Schritt 2: mit Luftwiderstand und Erdrotation · <a href="./">zum Globus</a></div>
 
     <div class="row" style="margin-top:8px">
       <button id="launch" class="go">Zünden</button>
@@ -72,6 +72,12 @@
       <span>Treibstoff (kg)</span><input type="number" id="p-fuel" min="0" step="500">
       <span>Schub (kN)</span><input type="number" id="p-thrust" min="1" step="10">
       <span>Isp (s)</span><input type="number" id="p-isp" min="50" max="1000" step="5">
+      <span>Durchmesser (m)</span><input type="number" id="p-diameter" min="0.1" step="0.1">
+      <span>Widerstandsbeiwert c<sub>w</sub></span><input type="number" id="p-cd" min="0" step="0.05">
+    </div>
+    <div class="row" style="margin-top:6px">
+      <label><input type="checkbox" id="o-drag" checked> Luftwiderstand</label>
+      <label><input type="checkbox" id="o-rotation" checked> Erdrotation</label>
     </div>
     <div class="muted" id="dv" style="margin-top:4px"></div>
 
@@ -86,10 +92,15 @@
       <tr><td>Flugzeit</td><td id="t-time">–</td></tr>
       <tr><td>Höhe</td><td id="t-alt">–</td></tr>
       <tr><td>Geschwindigkeit</td><td id="t-v">–</td></tr>
+      <tr><td class="muted">· gegenüber Luft</td><td id="t-vair">–</td></tr>
       <tr><td class="muted">· steigend</td><td id="t-vr">–</td></tr>
       <tr><td class="muted">· waagerecht</td><td id="t-vh">–</td></tr>
       <tr><td>Beschleunigung</td><td id="t-acc">–</td></tr>
       <tr><td>Masse</td><td id="t-mass">–</td></tr>
+      <tr><td>Staudruck</td><td id="t-q">–</td></tr>
+      <tr><td class="muted">· Maximum</td><td id="t-maxq">–</td></tr>
+      <tr><td>Verlust Luft</td><td id="t-dloss">–</td></tr>
+      <tr><td>Verlust Schwerkraft</td><td id="t-gloss">–</td></tr>
     </table>
     <div style="margin-top:6px">Treibstoff <span class="muted" id="t-fuel"></span></div>
     <div class="bar"><div id="fuel-bar"></div></div>
@@ -102,9 +113,11 @@
   </div>
 
   <div class="panel muted" id="note">
-    Vereinfachtes Modell: Punktmasse in 2D (Äquatorebene), Schwerkraft nach Newton, keine Luft,
-    keine Erdrotation, eine Stufe. Fiktive Rakete. Orbit gilt als erreicht, wenn der tiefste
-    Bahnpunkt (Periapsis) über 100 km liegt. Gestrichelt: vorhergesagte Bahn ohne Schub.
+    Vereinfachtes Modell: Punktmasse in 2D (Äquatorebene), Schwerkraft nach Newton, eine Stufe,
+    fiktive Rakete. Luftdichte nach US Standard Atmosphere 1976 (exponentielle Näherung nach
+    Vallado), die Luft dreht mit der Erde. Start am Äquator nach Osten: Die Erdrotation schenkt
+    0,465 km/s. Orbit gilt als erreicht, wenn die Periapsis über 100 km liegt. Gestrichelt:
+    vorhergesagte Bahn ohne Schub und ohne Luft. Geschwindigkeiten raumfest (wie im Globus).
   </div>
 
   <script type="module" src="./rocket.js"></script>
