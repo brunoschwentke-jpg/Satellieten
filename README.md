@@ -52,10 +52,11 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 `http://localhost:8000/rocket.html` bzw. `…/Satellieten/rocket.html`.
 
 - Schritt 1: Punktmasse in 2D, Schwerkraft nach Newton (μ = 398.600,4418 km³/s²), Schub mit Treibstoffverbrauch über den spezifischen Impuls, RK4 mit 0,05 s Zeitschritt.
-- Schritt 2: Luftwiderstand (F = ½ ρ v² c_w A, Luftdichte nach US Standard Atmosphere 1976 als stückweise Exponentialfunktion nach Vallado, Luft dreht mit der Erde) und Erdrotation (ω = 7,2921159·10⁻⁵ rad/s, Start am Äquator gibt 0,465 km/s). Beides abschaltbar. Anzeige von Staudruck, Max-Q und Verlusten durch Luft und Schwerkraft. Noch ohne Stufen.
+- Schritt 2: Luftwiderstand (F = ½ ρ v² c_w A, Luftdichte nach US Standard Atmosphere 1976 als stückweise Exponentialfunktion nach Vallado, Luft dreht mit der Erde) und Erdrotation (ω = 7,2921159·10⁻⁵ rad/s, Start am Äquator gibt 0,465 km/s). Beides abschaltbar. Anzeige von Staudruck, Max-Q und Verlusten durch Luft und Schwerkraft.
+- Schritt 3: Stufen (1 bis 3, je Leermasse, Treibstoff, Schub, Isp) plus Nutzlast. Leere Stufen werden automatisch abgeworfen (abschaltbar, sonst Taste S). Abgeworfene Stufen fliegen mit Schwerkraft und Luft weiter; was im Orbit bleibt, wird als Weltraumschrott gemeldet. Standardrakete: fiktiv, zweistufig, 19,5 t, Δv 9,8 km/s.
 - Einheiten wie beim Globus: km, km/s, Erdradius 6371 km. Die 2D-Ebene ist die Äquatorebene des ECI-Systems, damit die Flugbahn später direkt in den Globus passt.
 - Anzeige: Apoapsis, Periapsis und vorhergesagte Bahn aus den Kepler-Bahnelementen. "Orbit erreicht" heißt Periapsis über 100 km.
-- Autopilot (Ziel 200 km) zeigt, dass die Standardrakete es schafft (mit Luft und Erdrotation Rest ca. 800 kg Treibstoff, Orbit ca. 187 × 240 km).
+- Autopilot (Ziel 200 km) zeigt, dass die Standardrakete es schafft (mit Luft und Erdrotation Orbit ca. 195 × 201 km, Rest ca. 250 kg Treibstoff in Stufe 2).
 
 ## Datenquelle und Grenzen
 

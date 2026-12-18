@@ -2,6 +2,7 @@
 import {
   R_EARTH, G0, DEFAULT_ROCKET, DEFAULT_OPTIONS, ORBIT_MIN_ALT, createRocket, step, autopilot, orbitOf,
   predictPath, altitude, speed, mass, thrustAccel, thrustDirection, inOrbit, airVelocity,
+  currentStage, separate, stageDeltaV, totalFuel,
 } from './rocket-sim.js';
 
 const DT = 0.05;                 // s, Physik-Zeitschritt
@@ -13,9 +14,12 @@ const canvas = $('view');
 const ctx = canvas.getContext('2d');
 const nf = (x, d = 1) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-let params = { ...DEFAULT_ROCKET };
+const cloneParams = (p) => ({ ...p, stages: p.stages.map((st) => ({ ...st })) });
+let params = cloneParams(DEFAULT_ROCKET);
 let options = { ...DEFAULT_OPTIONS };
-const PARAM_IDS = ['p-dry', 'p-fuel', 'p-thrust', 'p-isp', 'p-diameter', 'p-cd', 'o-drag', 'o-rotation'];
+const MAX_STAGES = 3;
+const STAGE_FIELDS = [['dryMass', 'Leer kg', 100], ['fuelMass', 'Treibst. kg', 500], ['thrust', 'Schub kN', 5], ['isp', 'Isp s', 5]];
+const PARAM_IDS = ['p-payload', 'p-diameter', 'p-cd', 'o-drag', 'o-rotation', 'o-autostage', 'stage-add', 'stage-remove'];
 let rocket, track, lastTrackT, warp = 1, viewMode = 'follow', userZoom = null;
 const keys = new Set();
 
@@ -30,32 +34,57 @@ function reset() {
 }
 
 function readParams() {
-  const num = (id, fallback) => { const v = parseFloat($(id).value); return Number.isFinite(v) && v > 0 ? v : fallback; };
+  const num = (el, fallback, min = 0) => { const v = parseFloat(el.value); return Number.isFinite(v) && v >= min ? v : fallback; };
   params = {
-    dryMass: num('p-dry', DEFAULT_ROCKET.dryMass),
-    fuelMass: Math.max(0, parseFloat($('p-fuel').value) || 0),
-    thrust: num('p-thrust', DEFAULT_ROCKET.thrust),
-    isp: num('p-isp', DEFAULT_ROCKET.isp),
-    diameter: num('p-diameter', DEFAULT_ROCKET.diameter),
-    cd: Math.max(0, parseFloat($('p-cd').value) || 0),
+    payload: num($('p-payload'), DEFAULT_ROCKET.payload),
+    diameter: num($('p-diameter'), DEFAULT_ROCKET.diameter, 0.1),
+    cd: num($('p-cd'), DEFAULT_ROCKET.cd),
+    stages: params.stages.map((st, i) => {
+      const out = { ...st };
+      for (const [key] of STAGE_FIELDS) {
+        const el = document.querySelector(`[data-stage="${i}"][data-key="${key}"]`);
+        out[key] = num(el, st[key], key === 'fuelMass' ? 0 : 1);
+      }
+      return out;
+    }),
   };
-  options = { drag: $('o-drag').checked, rotation: $('o-rotation').checked };
+  options = { drag: $('o-drag').checked, rotation: $('o-rotation').checked, autoStage: $('o-autostage').checked };
   reset();
 }
 
+// Tabelle der Stufen (Stufe 1 = unten, zündet zuerst)
+function renderStages() {
+  const tbl = $('stages');
+  tbl.replaceChildren();
+  const head = tbl.insertRow();
+  for (const h of ['', ...STAGE_FIELDS.map((f) => f[1])]) {
+    const th = document.createElement('th'); th.textContent = h; head.append(th);
+  }
+  params.stages.forEach((st, i) => {
+    const row = tbl.insertRow();
+    row.insertCell().textContent = `${i + 1}`;
+    for (const [key, , stepVal] of STAGE_FIELDS) {
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'number', min: 0, step: stepVal, value: st[key] });
+      input.dataset.stage = i; input.dataset.key = key;
+      input.addEventListener('change', readParams);
+      row.insertCell().append(input);
+    }
+  });
+}
+
 function syncInputs() {
-  $('p-dry').value = params.dryMass;
-  $('p-fuel').value = params.fuelMass;
-  $('p-thrust').value = params.thrust;
-  $('p-isp').value = params.isp;
+  renderStages();
+  $('p-payload').value = params.payload;
   $('p-diameter').value = params.diameter;
   $('p-cd').value = params.cd;
   $('o-drag').checked = options.drag;
   $('o-rotation').checked = options.rotation;
-  const m0 = params.dryMass + params.fuelMass;
-  const dv = params.isp * G0 * Math.log(m0 / params.dryMass) / 1000;
-  const twr = params.thrust * 1000 / (m0 * G0);
-  $('dv').textContent = `Δv ${nf(dv, 2)} km/s · Schub/Gewicht ${nf(twr, 2)}`;
+  $('o-autostage').checked = options.autoStage;
+  const dvs = stageDeltaV(params);
+  const total = dvs.reduce((a, b) => a + b.dv, 0);
+  $('dv').textContent = `Δv gesamt ${nf(total, 2)} km/s · ` +
+    dvs.map((d, i) => `S${i + 1}: ${nf(d.dv, 2)} km/s, Schub/Gewicht ${nf(d.twr, 2)}`).join(' · ');
 }
 
 function setWarp(w) {
@@ -75,7 +104,19 @@ $('reset').addEventListener('click', reset);
 $('throttle').addEventListener('input', (e) => { rocket.throttle = e.target.value / 100; });
 $('pitch').addEventListener('input', (e) => { rocket.pitch = Number(e.target.value); });
 $('auto').addEventListener('change', (e) => { if (e.target.checked) rocket.ap = null; });
-for (const id of PARAM_IDS) $(id).addEventListener('change', readParams);
+for (const id of ['p-payload', 'p-diameter', 'p-cd', 'o-drag', 'o-rotation', 'o-autostage']) $(id).addEventListener('change', readParams);
+$('stage-add').addEventListener('click', () => {
+  if (params.stages.length >= MAX_STAGES) return;
+  params.stages.push({ dryMass: 200, fuelMass: 1000, thrust: 20, isp: 340 });
+  reset();
+});
+$('stage-remove').addEventListener('click', () => {
+  if (params.stages.length <= 1) return;
+  params.stages.pop();
+  reset();
+});
+$('stage-sep').addEventListener('click', () => separate(rocket));
+$('defaults').addEventListener('click', () => { params = cloneParams(DEFAULT_ROCKET); options = { ...DEFAULT_OPTIONS }; reset(); });
 $('view-follow').addEventListener('click', () => setView('follow'));
 $('view-earth').addEventListener('click', () => setView('earth'));
 function setView(m) {
@@ -93,6 +134,7 @@ addEventListener('keydown', (e) => {
   if (e.key === ' ') { rocket.throttle = 1; e.preventDefault(); }
   if (e.key === 'x' || e.key === 'X') rocket.throttle = 0;
   if (e.key === 'z' || e.key === 'Z') rocket.throttle = 1;
+  if (e.key === 's' || e.key === 'S') separate(rocket);
   if (e.key === '.') setWarp(WARPS[Math.min(WARPS.length - 1, WARPS.indexOf(warp) + 1)]);
   if (e.key === ',') setWarp(WARPS[Math.max(0, WARPS.indexOf(warp) - 1)]);
   if (e.key.startsWith('Arrow')) { keys.add(e.key); e.preventDefault(); }
@@ -208,6 +250,14 @@ function draw() {
   ctx.strokeStyle = '#ffb86b'; ctx.lineWidth = 1.6;
   drawPolyline(T, [...track, [rocket.x, rocket.y]]);
 
+  // Abgeworfene Stufen
+  for (const d of rocket.debris) {
+    if (d.state !== 'flying') continue;
+    const [dx, dy] = T.pt(d.x, d.y);
+    ctx.fillStyle = '#8f9bb3'; ctx.fillRect(dx - 2.5, dy - 2.5, 5, 5);
+    ctx.font = '11px system-ui'; ctx.textAlign = 'left'; ctx.fillText(d.name, dx + 6, dy + 4);
+  }
+
   // Rakete (Symbol, nicht maßstäblich)
   const [rx, ry] = T.pt(rocket.x, rocket.y);
   const { dx, dy } = thrustDirection(rocket);
@@ -263,22 +313,29 @@ function updatePanel() {
   $('t-vh').textContent = `${nf(o.vHoriz, 3)} km/s`;
   $('t-acc').textContent = `${nf(thrustAccel(r) * 1000 / G0, 2)} g`;
   $('t-mass').textContent = `${nf(mass(r), 0)} kg`;
-  const fuelPct = r.fuelMass > 0 ? (r.fuel / r.fuelMass) * 100 : 0;
-  $('t-fuel').textContent = `${nf(r.fuel, 0)} kg`;
+  const st = currentStage(r);
+  $('t-stage').textContent = st ? `Stufe ${r.stage + 1} von ${r.stages.length}` : 'nur Nutzlast';
+  const fuelPct = st && st.fuelMass > 0 ? (st.fuel / st.fuelMass) * 100 : 0;
+  $('t-fuel').textContent = st ? `${nf(st.fuel, 0)} kg (gesamt ${nf(totalFuel(r), 0)} kg)` : '';
   $('fuel-bar').style.width = `${fuelPct}%`;
+  $('stage-sep').disabled = !st || r.state !== 'flying';
+  $('stage-sep').textContent = r.stage >= r.stages.length - 1 ? 'Nutzlast absetzen' : 'Stufe abwerfen';
   $('t-apo').textContent = flying ? fmtAlt(o.apoAlt) : '–';
   $('t-peri').textContent = flying ? (o.periAlt < 0 ? 'unter dem Boden' : fmtAlt(o.periAlt)) : '–';
   $('t-period').textContent = flying && inOrbit(r) ? `${nf(o.period / 60, 1)} min` : '–';
 
   let text = 'Bereit auf der Startrampe', cls = '';
-  if (r.state === 'ready' && r.throttle > 0) text = r.fuel > 0 ? 'Schub zu schwach zum Abheben' : 'Kein Treibstoff';
+  if (r.state === 'ready' && r.throttle > 0) text = totalFuel(r) > 0 ? 'Schub zu schwach zum Abheben' : 'Kein Treibstoff';
   if (flying) {
     if (inOrbit(r)) {
       text = `Orbit erreicht: ${nf(o.periAlt, 0)} × ${nf(o.apoAlt, 0)} km`; cls = 'ok';
       if (r.options.drag && o.periAlt < 150) text += ' (Restluft bremst, Bahn sinkt langsam)';
+      const junk = r.debris.filter((d) => d.state === 'flying' && orbitOf(d).periAlt > ORBIT_MIN_ALT).length;
+      if (junk) text += ` · ${junk} abgeworfene Stufe${junk > 1 ? 'n' : ''} bleibt als Weltraumschrott im Orbit`;
     }
     else if (!Number.isFinite(o.apoAlt)) { text = 'Fluchtbahn: verlässt die Erde'; cls = 'ok'; }
-    else if (r.fuel <= 0) text = 'Treibstoff leer, fällt zurück';
+    else if (st && st.fuel <= 0 && r.stage < r.stages.length - 1) text = 'Stufe leer: abwerfen (S)';
+    else if (totalFuel(r) <= 0) text = 'Treibstoff leer, fällt zurück';
     else text = 'Im Flug (noch suborbital)';
   }
   if (r.state === 'crashed') { text = `Aufgeschlagen (max. ${nf(r.maxAlt, 0)} km hoch)`; cls = 'bad'; }
@@ -293,8 +350,9 @@ function updatePanel() {
   if (document.activeElement !== $('pitch')) $('pitch').value = r.pitch;
   $('throttle-v').textContent = `${Math.round(r.throttle * 100)} %`;
   $('pitch-v').textContent = `${nf(r.pitch, 1)}°`;
-  const locked = r.state !== 'ready' || r.fuel < r.fuelMass;
+  const locked = r.state !== 'ready' || r.stages[0].fuel < r.stages[0].fuelMass;
   for (const id of PARAM_IDS) $(id).disabled = locked;
+  for (const el of $('stages').querySelectorAll('input')) el.disabled = locked;
 }
 
 // ---------- Schleife ----------
