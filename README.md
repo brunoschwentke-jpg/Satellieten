@@ -13,6 +13,8 @@ orbit/
 ├─ public/rocket-sim.js                Raketenphysik ohne DOM (km, km/s, ECI-Ebene)
 ├─ public/reentry.html, reentry.js     Wiedereintritts-Vorhersage (Monat 3), Oberfläche
 ├─ public/reentry-sim.js               Bahnzerfall durch Luftwiderstand, ohne DOM
+├─ public/abwehr.html, abwehr.js       Ballistische Flugbahn (später Abfangen), Oberfläche
+├─ public/ballistic-sim.js             Ballistischer Flug ohne DOM, nutzt rocket-sim.js
 ├─ public/orbit-data.js                Datenschicht im Browser (Laden + SGP4)
 ├─ public/vendor/satellite.es.js       satellite.js 6.0.2 (MIT), lokal statt CDN
 ├─ public/vendor/three.*.js            three.js r187 (MIT) + OrbitControls, lokal statt CDN
@@ -67,6 +69,14 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 - Über einen Umlauf gemittelte Änderung von großer Halbachse und Exzentrizität durch Luftwiderstand (Gauß-Gleichungen, 36 Stützstellen), Luftdichte aus `rocket-sim.js`, Schrittweite adaptiv. Verglüht = Periapsis unter 120 km.
 - Bremsung c_w·A/m pro Objekt: bevorzugt aus MEAN_MOTION_DOT (im OMM wie im TLE der halbe Wert n'/2), sonst aus B* (c_w·A/m = 2·B*/(2,461e-5 · 6378,135)).
 - Spanne: Luftdichte ×0,7 bis ×1,4. Keine aktiven Satelliten (Triebwerke), kein Ort des Absturzes.
+
+## Ballistische Flugbahn und Abwehr (Zusatz)
+
+`abwehr.html`: Lehrbuchmodell, alle Werte fiktiv, keine echten Orte (Kreis-Erde im 2D-Schnitt).
+
+- Schritt A: Ein Wiedereintrittskörper startet bei Brennschluss (Höhe, Geschwindigkeit, Bahnneigung einstellbar) und fliegt antriebslos mit Schwerkraft und Luftwiderstand aus `rocket-sim.js`. Keine Erdrotation.
+- Anzeige: Gipfelhöhe, Reichweite, Flugzeit, Eintrittsgeschwindigkeit bei 120 km, Aufschlaggeschwindigkeit, maximale Bremsung und Staudruck. Zum Vergleich die Kepler-Lösung ohne Luft (stimmt mit der numerischen Rechnung ohne Luft auf ~1 km und ~1 s überein).
+- Geplant: Schritt B Abfangkörper und Abfanggeometrie, Schritt C Darstellung im Globus.
 
 ## Datenquelle und Grenzen
 
