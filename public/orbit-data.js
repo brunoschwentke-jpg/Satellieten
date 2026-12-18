@@ -9,15 +9,33 @@ export async function loadMeta(base = 'data/') {
 }
 
 // Lädt alle Gruppen und baut pro Objekt einen satrec (vorberechneter SGP4-Zustand).
+// Gruppen können sich überschneiden (z. B. "Weitere Trümmer" enthält auch die Trümmerwolken):
+// jedes Objekt kommt nur einmal vor, in der ersten Gruppe laut groupOrder.
 export async function loadObjects(meta, base = 'data/') {
   const lists = await Promise.all(meta.groupOrder.map(async (id) => {
     const g = meta.groups[id];
     const res = await fetch(base + g.file);
     if (!res.ok) throw new Error(`${g.file}: HTTP ${res.status}`);
-    const omms = await res.json();
-    return omms.map((omm) => toObject(omm, id, g.kind));
+    return { id, kind: g.kind, omms: await res.json() };
   }));
-  return lists.flat();
+  const seen = new Set();
+  const out = [];
+  for (const { id, kind, omms } of lists) {
+    for (const omm of omms) {
+      if (seen.has(omm.NORAD_CAT_ID)) continue;
+      seen.add(omm.NORAD_CAT_ID);
+      out.push(toObject(omm, id, kind));
+    }
+  }
+  return out;
+}
+
+// Vorausberechnete Annäherungen (CelesTrak SOCRATES). Leere Liste, wenn (noch) keine Daten da sind.
+export async function loadConjunctions(meta, base = 'data/') {
+  if (!meta.conjunctions) return [];
+  const res = await fetch(base + meta.conjunctions.file);
+  if (!res.ok) return [];
+  return (await res.json()).map((c) => ({ ...c, tca: new Date(c.tca) }));
 }
 
 export function toObject(omm, group, kind) {

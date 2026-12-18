@@ -21,13 +21,24 @@ const BASE_URL = 'https://celestrak.org/NORAD/elements/gp.php';
 const MIN_AGE_MS = 2 * 60 * 60 * 1000; // 2 Stunden
 const PAUSE_MS = 2000; // Pause zwischen zwei Anfragen
 
-// Erste Datengruppen. "id" ist der GROUP-Name bei CelesTrak.
+// Datengruppen. "query" ist die CelesTrak-Abfrage (GROUP = fertige Liste, NAME = Namenssuche).
+// NAME=DEB enthält auch die drei Trümmerwolken; doppelte Objekte filtert der Browser
+// (das erste Vorkommen in dieser Reihenfolge gewinnt).
 const GROUPS = [
-  { id: 'active', label: 'Aktive Satelliten', kind: 'satellite' },
-  { id: 'iridium-33-debris', label: 'Trümmer Iridium 33', kind: 'debris' },
-  { id: 'cosmos-2251-debris', label: 'Trümmer Cosmos 2251', kind: 'debris' },
-  { id: 'fengyun-1c-debris', label: 'Trümmer Fengyun 1C (ASAT-Test 2007)', kind: 'debris' },
+  { id: 'active', query: 'GROUP=active', label: 'Aktive Satelliten', kind: 'satellite' },
+  { id: 'iridium-33-debris', query: 'GROUP=iridium-33-debris', label: 'Trümmer Iridium 33', kind: 'debris' },
+  { id: 'cosmos-2251-debris', query: 'GROUP=cosmos-2251-debris', label: 'Trümmer Cosmos 2251', kind: 'debris' },
+  { id: 'fengyun-1c-debris', query: 'GROUP=fengyun-1c-debris', label: 'Trümmer Fengyun 1C (ASAT-Test 2007)', kind: 'debris' },
+  { id: 'debris-other', query: 'NAME=DEB', label: 'Weitere Trümmer', kind: 'debris' },
+  { id: 'rocket-bodies', query: 'NAME=R/B', label: 'Raketenstufen', kind: 'rocket' },
 ];
+
+// Annäherungen: CelesTrak SOCRATES rechnet 3x täglich alle aktiven Satelliten gegen alle
+// Objekte für 7 Tage voraus (Abstand < 5 km). Wir behalten die engsten, bei denen beide
+// Objekte in unseren Daten sind, damit der Globus sie zeigen kann.
+const SOCRATES_URL = 'https://celestrak.org/SOCRATES/sort-minRange.csv';
+const CONJ_FILE = path.join(DATA_DIR, 'conjunctions.json');
+const CONJ_MAX = 1000;
 
 // Nur diese OMM-Felder braucht satellite.js (json2satrec) plus Name/ID für die Anzeige.
 const TEXT_FIELDS = ['OBJECT_NAME', 'OBJECT_ID', 'EPOCH'];
@@ -93,9 +104,7 @@ async function writeJson(file, data) {
   await rename(tmp, file);
 }
 
-async function fetchGroup(group) {
-  const url = `${BASE_URL}?GROUP=${encodeURIComponent(group.id)}&FORMAT=CSV`;
-  console.log(`-> lade ${group.id} ...`);
+async function fetchText(url) {
   const res = await fetch(url, {
     // Node-fetch fordert gzip/br von selbst an und entpackt automatisch.
     headers: { 'User-Agent': 'orbit-hobby-visualization/0.1' },
@@ -105,7 +114,37 @@ async function fetchGroup(group) {
     const body = (await res.text()).slice(0, 300);
     throw new Error(`CelesTrak antwortet mit HTTP ${res.status} für ${url}\n${body}`);
   }
-  const objects = csvToObjects(await res.text());
+  return { text: await res.text(), lastModified: res.headers.get('last-modified') };
+}
+
+// SOCRATES-CSV -> engste Annäherungen in der Zukunft, beide Objekte in unseren Daten.
+export function pickConjunctions(csv, knownIds, nowMs, max = CONJ_MAX) {
+  const rows = parseCsv(csv.trim());
+  const h = Object.fromEntries(rows[0].map((name, i) => [name.trim(), i]));
+  for (const f of ['NORAD_CAT_ID_1', 'NORAD_CAT_ID_2', 'TCA', 'TCA_RANGE']) {
+    if (!(f in h)) throw new Error(`SOCRATES-CSV ohne Spalte ${f}: "${csv.slice(0, 120)}"`);
+  }
+  const clean = (name) => name.replace(/\s*\[.\]\s*$/, '').trim(); // "[+]" = Status, abschneiden
+  const out = [];
+  for (const r of rows.slice(1)) {
+    const a = Number(r[h.NORAD_CAT_ID_1]), b = Number(r[h.NORAD_CAT_ID_2]);
+    const tca = new Date(r[h.TCA].trim().replace(' ', 'T') + 'Z');
+    if (!(tca.getTime() > nowMs) || !knownIds.has(a) || !knownIds.has(b)) continue;
+    out.push({
+      a, b, nameA: clean(r[h.OBJECT_NAME_1]), nameB: clean(r[h.OBJECT_NAME_2]),
+      tca: tca.toISOString(), rangeKm: Number(r[h.TCA_RANGE]),
+      relSpeedKms: Number(r[h.TCA_RELATIVE_SPEED]), maxProb: Number(r[h.MAX_PROB]),
+    });
+    if (out.length >= max) break; // Datei ist schon nach Abstand sortiert
+  }
+  return out;
+}
+
+async function fetchGroup(group) {
+  const [key, value] = group.query.split('=');
+  const url = `${BASE_URL}?${key}=${encodeURIComponent(value)}&FORMAT=CSV`;
+  console.log(`-> lade ${group.id} ...`);
+  const objects = csvToObjects((await fetchText(url)).text);
   if (objects.length === 0) throw new Error(`Gruppe ${group.id} ist leer – GROUP-Name prüfen.`);
   return { url, objects };
 }
@@ -117,6 +156,7 @@ async function main() {
   const now = Date.now();
   let firstRequest = true;
 
+  let failed = false;
   for (const group of GROUPS) {
     const prev = meta.groups[group.id];
     const age = prev ? now - Date.parse(prev.fetchedAt) : Infinity;
@@ -147,7 +187,42 @@ async function main() {
       console.error(`!! ${err.message}${err.cause ? ` (${err.cause.code ?? err.cause.message})` : ''}`);
       console.error('!! Abbruch: keine weiteren Anfragen an CelesTrak. Alter Cache bleibt erhalten.');
       process.exitCode = 1;
+      failed = true;
       break;
+    }
+  }
+
+  // Annäherungen (nur wenn bisher alles geklappt hat, gleiche 2-h-Regel).
+  const prevConj = meta.conjunctions;
+  const conjAge = prevConj ? now - Date.parse(prevConj.fetchedAt) : Infinity;
+  if (failed) {
+    // nichts mehr anfragen
+  } else if (!force && conjAge < MIN_AGE_MS) {
+    console.log(`   Annäherungen: Cache ist ${Math.round(conjAge / 60000)} min alt, überspringe.`);
+  } else {
+    try {
+      if (!firstRequest) await sleep(PAUSE_MS);
+      console.log('-> lade SOCRATES-Annäherungen ...');
+      const { text, lastModified } = await fetchText(SOCRATES_URL);
+      const knownIds = new Set();
+      for (const g of GROUPS) {
+        for (const o of await readJson(path.join(DATA_DIR, `${g.id}.json`), [])) knownIds.add(o.NORAD_CAT_ID);
+      }
+      const list = pickConjunctions(text, knownIds, Date.now());
+      await writeJson(CONJ_FILE, list);
+      meta.conjunctions = {
+        file: 'conjunctions.json',
+        count: list.length,
+        fetchedAt: new Date().toISOString(),
+        computedAt: lastModified ? new Date(lastModified).toISOString() : null,
+        sourceUrl: SOCRATES_URL,
+        source: 'CelesTrak SOCRATES Plus (aktive Satelliten gegen alle Objekte, 7 Tage, < 5 km)',
+      };
+      console.log(`   Annäherungen: ${list.length} gespeichert.`);
+    } catch (err) {
+      console.error(`!! ${err.message}`);
+      console.error('!! Abbruch: keine weiteren Anfragen an CelesTrak. Alter Cache bleibt erhalten.');
+      process.exitCode = 1;
     }
   }
 
@@ -155,6 +230,7 @@ async function main() {
   meta.notes = [
     'Nur vom US Space Command verfolgte Objekte (ca. >10 cm im LEO), nicht die Millionen kleinerer Trümmer.',
     'Bahnelemente sind SGP4-Näherungen; Positionsfehler von etwa 1 km zur Epoche, wachsend mit jedem Tag Abstand.',
+    'Trümmer und Raketenstufen per Namenssuche (DEB, R/B); ausgediente Satelliten ohne diese Kennung fehlen.',
   ];
   meta.generatedAt = new Date().toISOString();
   meta.groupOrder = GROUPS.map((g) => g.id).filter((id) => meta.groups[id]);

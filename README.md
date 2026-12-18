@@ -47,6 +47,8 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 
 ## Datenquelle und Grenzen
 
-- CelesTrak GP-Daten im OMM-Format (CSV), Gruppen: `active`, `iridium-33-debris`, `cosmos-2251-debris`, `fengyun-1c-debris`.
+- CelesTrak GP-Daten im OMM-Format (CSV), Gruppen: `active`, `iridium-33-debris`, `cosmos-2251-debris`, `fengyun-1c-debris`, dazu Namenssuche `NAME=DEB` (alle Trümmer) und `NAME=R/B` (Raketenstufen). Doppelte Objekte filtert der Browser.
+- Annäherungen: CelesTrak SOCRATES Plus (`SOCRATES/sort-minRange.csv`, ca. 20 MB, 3x täglich neu). Das Skript behält die 1000 engsten zukünftigen Paare, bei denen beide Objekte in unseren Daten sind, und schreibt `public/data/conjunctions.json`.
+- Ausgediente Satelliten ohne DEB oder R/B im Namen fehlen.
 - Nur verfolgte Objekte, keine kleinen Trümmer. SGP4-Näherung, Fehler wächst mit dem Alter der Bahndaten.
 - Seit Juli 2026 vergibt der Katalog 6-stellige Nummern, die im TLE-Format nicht darstellbar sind. Deshalb OMM statt TLE.

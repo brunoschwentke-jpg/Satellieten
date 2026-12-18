@@ -38,7 +38,7 @@ jobs:
           mkdir -p public/data
           BASE="${{ steps.pages.outputs.base_url }}/data"
           if curl -fsS "$BASE/meta.json" -o public/data/meta.json; then
-            for f in $(node -e "const m=require('./public/data/meta.json');console.log(Object.values(m.groups).map(g=>g.file).join(' '))"); do
+            for f in $(node -e "const m=require('./public/data/meta.json');console.log([...Object.values(m.groups).map(g=>g.file), m.conjunctions?.file].filter(Boolean).join(' '))"); do
               curl -fsS "$BASE/$f" -o "public/data/$f" || rm -f public/data/meta.json
             done
           else
