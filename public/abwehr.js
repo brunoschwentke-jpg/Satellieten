@@ -16,6 +16,8 @@ let params = { ...DEFAULT_BALLISTIC }, drag = true;
 let iparams = { ...DEFAULT_INTERCEPTOR }, interOn = true;
 let eng, body, track, itrack, launched, warp = 25, userZoom = null, kepler, forecast, vacuumPath, engForecast, scan = [];
 const activeInter = () => (interOn ? iparams : null);
+let mode = '2d', view3d = null; // 3D-Modul wird erst bei Bedarf geladen (three.js)
+const sitePos = () => { const a = Math.PI / 2 + iparams.siteRange / R_EARTH; return [R_EARTH * Math.cos(a), R_EARTH * Math.sin(a)]; };
 
 // ---------- Zustand ----------
 function reset() {
@@ -29,6 +31,7 @@ function reset() {
   forecast = simulateToImpact(params, { drag });
   vacuumPath = predictPath(createBallistic(params, { drag: false }), 720);
   engForecast = interOn ? runEngagement(params, iparams, { drag }) : null;
+  if (view3d && mode === '3d') frame3d();
   syncInputs();
 }
 
@@ -96,6 +99,25 @@ for (const id of ['speed', 'angle', 'alt', 'i-site', 'i-time', 'i-speed', 'i-ang
   if (id !== 'i-time') $(id).addEventListener('change', updateScan); // Startzeit ändert das Diagramm nicht
 }
 for (const id of ['p-mass', 'p-diameter', 'p-cd', 'o-drag', 'i-on']) $(id).addEventListener('change', () => { readParams(); updateScan(); });
+async function setMode(m) {
+  mode = m;
+  $('mode-2d').classList.toggle('on', m === '2d');
+  $('mode-3d').classList.toggle('on', m === '3d');
+  canvas.style.display = m === '2d' ? 'block' : 'none';
+  $('view3d').style.display = m === '3d' ? 'block' : 'none';
+  if (m === '3d' && !view3d) {
+    view3d = await import('./abwehr3d.js');
+    view3d.init($('view3d'));
+  }
+  if (m === '3d') frame3d();
+}
+function frame3d() {
+  const pts = [[0, R_EARTH], ...vacuumPath.flat()];
+  if (interOn) pts.push(sitePos());
+  view3d.frameView(pts);
+}
+$('mode-2d').addEventListener('click', () => setMode('2d'));
+$('mode-3d').addEventListener('click', () => setMode('3d'));
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   userZoom = currentView().s * Math.exp(-e.deltaY * 0.0015);
@@ -285,7 +307,9 @@ function frame(now) {
   const frameDt = Math.min(0.1, (now - last) / 1000);
   last = now;
   simulate(frameDt);
-  draw();
+  if (mode === '3d' && view3d) {
+    view3d.render({ vacuumPath, track, itrack, threat: body, inter: eng.inter, interOn, sitePos: sitePos(), best: eng.best, hit: eng.hit, done: eng.done });
+  } else draw();
   drawScan();
   updatePanel();
   requestAnimationFrame(frame);

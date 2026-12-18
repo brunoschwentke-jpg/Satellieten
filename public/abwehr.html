@@ -7,6 +7,8 @@
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; color: #d8dee9;
       font: 13px/1.45 system-ui, -apple-system, sans-serif; }
+    #view3d { position: fixed; inset: 0; display: none; }
+    #view3d canvas { position: static; }
     canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     .panel { position: fixed; background: rgba(12, 16, 24, 0.86); border: 1px solid #222a3a;
       border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(6px); }
@@ -37,9 +39,11 @@
     #status { margin-top: 8px; padding: 6px 8px; border-radius: 5px; background: #1b2232; font-weight: 600; }
     #status.ok { background: #1f5a36; } #status.bad { background: #6a1f2c; }
   </style>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 </head>
 <body>
   <canvas id="view"></canvas>
+  <div id="view3d"></div>
 
   <div class="panel" id="ctrl">
     <h1>Ballistische Flugbahn und Abfangen</h1>
@@ -83,6 +87,13 @@
     <div class="muted" style="font-size:11px">Standort: Entfernung vom Start entlang der Erde. Startzeit: Sekunden nach dem
       Brennschluss des Flugkörpers. Fliegt ungelenkt nach Westen, dem Flugkörper entgegen. Treffer: Abstand unter
       <span id="v-ihit"></span>.</div>
+
+    <h2>Ansicht</h2>
+    <div class="row">
+      <button id="mode-2d" class="on">2D-Schnitt</button>
+      <button id="mode-3d">3D-Kugel</button>
+    </div>
+    <div class="muted" style="font-size:11px">3D: neutrale Kugel ohne Kontinente, weil die Bahnen fiktiv sind und keinem echten Ort gehören. Ziehen dreht, Mausrad zoomt.</div>
 
     <h2>Zeitraffer</h2>
     <div class="row" id="warp"></div>
