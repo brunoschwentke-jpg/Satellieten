@@ -47,6 +47,14 @@
     .l-more { display: none; margin-top: 4px; font-size: 12px; }
     #launches li.sel .l-more { display: block; }
     .l-more a { color: #8fb8ff; }
+    #site { display: none; flex: none; max-height: 45%; overflow: auto; border-color: #2d5a50; }
+    #site h2 { font-size: 14px; margin: 0 0 6px; }
+    #site table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    #site td { padding: 1px 0; vertical-align: top; } #site td:last-child { text-align: right; }
+    #site ul { list-style: none; margin: 4px 0; padding: 0; }
+    #site li { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
+    #site button { margin-top: 8px; background: #1b2232; color: #d8dee9; border: 1px solid #2f3a50;
+      border-radius: 5px; padding: 3px 8px; cursor: pointer; font: inherit; font-size: 12px; }
     #conj { display: none; margin-top: auto; min-height: 0; flex-direction: column; overflow: hidden; }
     #conj h2 { font-size: 14px; margin: 0 0 4px; }
     #conj ul { list-style: none; margin: 6px 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1; }
@@ -84,6 +92,25 @@
   </div>
 
   <div id="right">
+  <div class="panel" id="site">
+    <h2 id="s-name"></h2>
+    <table>
+      <tr><td class="muted">Land</td><td id="s-country"></td></tr>
+      <tr><td class="muted">Breite / Länge</td><td id="s-pos"></td></tr>
+      <tr><td class="muted">Orbitalstarts seit 2025</td><td id="s-launches"></td></tr>
+      <tr><td class="muted">Betreiber</td><td id="s-providers"></td></tr>
+    </table>
+    <div class="muted" style="margin-top:6px">Raketen, die hier gestartet sind</div>
+    <ul id="s-rockets"></ul>
+    <div class="muted" style="margin-top:6px">Bahnneigung</div>
+    <table>
+      <tr><td class="muted">Direkt erreichbar</td><td id="s-min"></td></tr>
+      <tr><td class="muted">Tatsächlich erreicht</td><td id="s-incl"></td></tr>
+    </table>
+    <div class="muted small" style="margin-top:4px">Ohne Kurskorrektur im Flug ist die kleinste Bahnneigung so groß wie die geografische Breite des Startplatzes. Kleinere Werte (bis 0°) erreichen Satelliten nur durch eigene Manöver, etwa auf dem Weg in den geostationären Orbit. Über 90° heißt: Bahn läuft gegen die Erddrehung (z. B. sonnensynchron).</div>
+    <div class="muted small" style="margin-top:4px" id="s-source"></div>
+    <button id="s-close">Schließen</button>
+  </div>
   <div class="panel" id="info">
     <h2 id="i-name"></h2>
     <table>

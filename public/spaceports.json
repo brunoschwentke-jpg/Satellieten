@@ -1,0 +1,1176 @@
+{
+ "generatedAt": "2026-12-18T11:39:47.599Z",
+ "since": "2025-01-01T00:00:00Z",
+ "source": "Launch Library 2 (The Space Devs); Bahnneigungen aus CelesTrak-GP-Daten",
+ "launchesTotal": 644,
+ "sites": [
+  {
+   "id": 11,
+   "name": "Vandenberg SFB, CA, USA",
+   "country": "United States of America",
+   "lat": 34.75133,
+   "lon": -120.52023,
+   "launches": 147,
+   "success": 146,
+   "rockets": [
+    {
+     "name": "Falcon 9 Block 5",
+     "n": 143
+    },
+    {
+     "name": "Minotaur IV",
+     "n": 2
+    },
+    {
+     "name": "Firefly Alpha",
+     "n": 2
+    }
+   ],
+   "providers": [
+    {
+     "name": "SpaceX",
+     "n": 143
+    },
+    {
+     "name": "Northrop Grumman Space Systems",
+     "n": 2
+    },
+    {
+     "name": "Firefly Aerospace",
+     "n": 2
+    }
+   ],
+   "inclination": {
+    "n": 122,
+    "min": 53.2,
+    "max": 123.1,
+    "common": [
+     {
+      "deg": 97,
+      "n": 59
+     },
+     {
+      "deg": 53,
+      "n": 23
+     },
+     {
+      "deg": 70,
+      "n": 23
+     }
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "name": "Cape Canaveral SFS, FL, USA",
+   "country": "United States of America",
+   "lat": 28.488889,
+   "lon": -80.577778,
+   "launches": 141,
+   "success": 139,
+   "rockets": [
+    {
+     "name": "Falcon 9 Block 5",
+     "n": 126
+    },
+    {
+     "name": "Atlas V 551",
+     "n": 9
+    },
+    {
+     "name": "New Glenn",
+     "n": 3
+    },
+    {
+     "name": "Vulcan VC4S",
+     "n": 2
+    },
+    {
+     "name": "Vulcan VC6L",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "SpaceX",
+     "n": 126
+    },
+    {
+     "name": "United Launch Alliance",
+     "n": 12
+    },
+    {
+     "name": "Blue Origin",
+     "n": 3
+    }
+   ],
+   "inclination": {
+    "n": 125,
+    "min": 0,
+    "max": 55.3,
+    "common": [
+     {
+      "deg": 53,
+      "n": 48
+     },
+     {
+      "deg": 43,
+      "n": 46
+     },
+     {
+      "deg": 52,
+      "n": 14
+     }
+    ]
+   }
+  },
+  {
+   "id": 17,
+   "name": "Jiuquan Satellite Launch Center, People's Republic of China",
+   "country": "China",
+   "lat": 40.958056,
+   "lon": 100.291111,
+   "launches": 67,
+   "success": 62,
+   "rockets": [
+    {
+     "name": "Kinetica 1",
+     "n": 10
+    },
+    {
+     "name": "Long March 2D",
+     "n": 7
+    },
+    {
+     "name": "Long March 4B",
+     "n": 7
+    },
+    {
+     "name": "Long March 2F/G",
+     "n": 6
+    },
+    {
+     "name": "Ceres-1",
+     "n": 5
+    },
+    {
+     "name": "Kuaizhou 11",
+     "n": 5
+    },
+    {
+     "name": "Long March 2C",
+     "n": 4
+    },
+    {
+     "name": "Zhuque-2E Block 2",
+     "n": 4
+    },
+    {
+     "name": "Kuaizhou 1A",
+     "n": 2
+    },
+    {
+     "name": "Zhuque-2E",
+     "n": 2
+    },
+    {
+     "name": "Long March 2C/YZ-1S",
+     "n": 2
+    },
+    {
+     "name": "Long March 4C",
+     "n": 2
+    },
+    {
+     "name": "Zhuque-3",
+     "n": 2
+    },
+    {
+     "name": "Ceres-2",
+     "n": 2
+    },
+    {
+     "name": "Kinetica 2",
+     "n": 2
+    },
+    {
+     "name": "Hyperbola-1",
+     "n": 1
+    },
+    {
+     "name": "Long March 12A",
+     "n": 1
+    },
+    {
+     "name": "Tianlong-3",
+     "n": 1
+    },
+    {
+     "name": "Long March 12B",
+     "n": 1
+    },
+    {
+     "name": "Pallas-1",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "China Aerospace Science and Technology Corporation",
+     "n": 30
+    },
+    {
+     "name": "CAS Space",
+     "n": 12
+    },
+    {
+     "name": "Galactic Energy",
+     "n": 8
+    },
+    {
+     "name": "LandSpace",
+     "n": 8
+    },
+    {
+     "name": "ExPace",
+     "n": 7
+    },
+    {
+     "name": "i-Space",
+     "n": 1
+    },
+    {
+     "name": "Space Pioneer",
+     "n": 1
+    }
+   ],
+   "inclination": {
+    "n": 58,
+    "min": 41.4,
+    "max": 99.3,
+    "common": [
+     {
+      "deg": 98,
+      "n": 19
+     },
+     {
+      "deg": 97,
+      "n": 13
+     },
+     {
+      "deg": 42,
+      "n": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "name": "Wenchang Space Launch Site, People's Republic of China",
+   "country": "China",
+   "lat": 19.614492,
+   "lon": 110.951133,
+   "launches": 45,
+   "success": 44,
+   "rockets": [
+    {
+     "name": "Long March 8A",
+     "n": 13
+    },
+    {
+     "name": "Long March 7A",
+     "n": 10
+    },
+    {
+     "name": "Long March 12",
+     "n": 10
+    },
+    {
+     "name": "Long March 8",
+     "n": 4
+    },
+    {
+     "name": "Long March 5",
+     "n": 3
+    },
+    {
+     "name": "Long March 5B/YZ-2",
+     "n": 2
+    },
+    {
+     "name": "Long March 7",
+     "n": 2
+    },
+    {
+     "name": "Long March 10B",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "China Aerospace Science and Technology Corporation",
+     "n": 45
+    }
+   ],
+   "inclination": {
+    "n": 43,
+    "min": 0.1,
+    "max": 89,
+    "common": [
+     {
+      "deg": 50,
+      "n": 23
+     },
+     {
+      "deg": 89,
+      "n": 5
+     },
+     {
+      "deg": 4,
+      "n": 2
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "name": "Rocket Lab Launch Complex 1, Mahia Peninsula, New Zealand",
+   "country": "New Zealand",
+   "lat": -39.26085,
+   "lon": 177.86586,
+   "launches": 37,
+   "success": 37,
+   "rockets": [
+    {
+     "name": "Electron",
+     "n": 37
+    }
+   ],
+   "providers": [
+    {
+     "name": "Rocket Lab",
+     "n": 37
+    }
+   ],
+   "inclination": {
+    "n": 37,
+    "min": 36,
+    "max": 98,
+    "common": [
+     {
+      "deg": 42,
+      "n": 15
+     },
+     {
+      "deg": 98,
+      "n": 7
+     },
+     {
+      "deg": 38,
+      "n": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": 27,
+   "name": "Kennedy Space Center, FL, USA",
+   "country": "United States of America",
+   "lat": 28.524167,
+   "lon": -80.650833,
+   "launches": 31,
+   "success": 31,
+   "rockets": [
+    {
+     "name": "Falcon 9 Block 5",
+     "n": 27
+    },
+    {
+     "name": "Falcon Heavy",
+     "n": 3
+    },
+    {
+     "name": "Space Launch System Block 1",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "SpaceX",
+     "n": 30
+    },
+    {
+     "name": "National Aeronautics and Space Administration",
+     "n": 1
+    }
+   ],
+   "inclination": {
+    "n": 19,
+    "min": 0.7,
+    "max": 53.2,
+    "common": [
+     {
+      "deg": 43,
+      "n": 11
+     },
+     {
+      "deg": 53,
+      "n": 4
+     },
+     {
+      "deg": 1,
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": 19,
+   "name": "Taiyuan Satellite Launch Center, People's Republic of China",
+   "country": "China",
+   "lat": 38.8491,
+   "lon": 111.608,
+   "launches": 30,
+   "success": 30,
+   "rockets": [
+    {
+     "name": "Long March 6A",
+     "n": 20
+    },
+    {
+     "name": "Long March 2D",
+     "n": 3
+    },
+    {
+     "name": "Long March 6",
+     "n": 2
+    },
+    {
+     "name": "Long March 4B",
+     "n": 2
+    },
+    {
+     "name": "Long March 6C",
+     "n": 2
+    },
+    {
+     "name": "Long March 2C",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "China Aerospace Science and Technology Corporation",
+     "n": 30
+    }
+   ],
+   "inclination": {
+    "n": 30,
+    "min": 38,
+    "max": 142.1,
+    "common": [
+     {
+      "deg": 98,
+      "n": 7
+     },
+     {
+      "deg": 87,
+      "n": 6
+     },
+     {
+      "deg": 89,
+      "n": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": 16,
+   "name": "Xichang Satellite Launch Center, People's Republic of China",
+   "country": "China",
+   "lat": 28.246017,
+   "lon": 102.026556,
+   "launches": 27,
+   "success": 26,
+   "rockets": [
+    {
+     "name": "Long March 3B/E",
+     "n": 16
+    },
+    {
+     "name": "Long March 2D",
+     "n": 5
+    },
+    {
+     "name": "Long March 4C",
+     "n": 2
+    },
+    {
+     "name": "Long March 3C/E",
+     "n": 1
+    },
+    {
+     "name": "Kuaizhou 1A",
+     "n": 1
+    },
+    {
+     "name": "Long March 3C/YZ-1",
+     "n": 1
+    },
+    {
+     "name": "Long March 2C",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "China Aerospace Science and Technology Corporation",
+     "n": 26
+    },
+    {
+     "name": "ExPace",
+     "n": 1
+    }
+   ],
+   "inclination": {
+    "n": 25,
+    "min": 0,
+    "max": 97.4,
+    "common": [
+     {
+      "deg": 27,
+      "n": 3
+     },
+     {
+      "deg": 28,
+      "n": 3
+     },
+     {
+      "deg": 35,
+      "n": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "name": "Plesetsk Cosmodrome, Russian Federation",
+   "country": "Russia",
+   "lat": 62.925556,
+   "lon": 40.577778,
+   "launches": 20,
+   "success": 20,
+   "rockets": [
+    {
+     "name": "Soyuz 2.1b Fregat-M",
+     "n": 5
+    },
+    {
+     "name": "Angara 1.2",
+     "n": 5
+    },
+    {
+     "name": "Soyuz 2.1b",
+     "n": 3
+    },
+    {
+     "name": "Soyuz 2.1b Fregat",
+     "n": 2
+    },
+    {
+     "name": "Soyuz 2.1v Volga",
+     "n": 1
+    },
+    {
+     "name": "Angara A5/Briz-M",
+     "n": 1
+    },
+    {
+     "name": "Soyuz 2.1a",
+     "n": 1
+    },
+    {
+     "name": "Soyuz 2.1a Fregat-M",
+     "n": 1
+    },
+    {
+     "name": "Soyuz 2.1b Volga",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "Russian Space Forces",
+     "n": 16
+    },
+    {
+     "name": "Russian Federal Space Agency (ROSCOSMOS)",
+     "n": 4
+    }
+   ],
+   "inclination": {
+    "n": 20,
+    "min": 1.2,
+    "max": 98,
+    "common": [
+     {
+      "deg": 65,
+      "n": 5
+     },
+     {
+      "deg": 82,
+      "n": 4
+     },
+     {
+      "deg": 97,
+      "n": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": 185,
+   "name": "Haiyang Oriental Spaceport",
+   "country": "China",
+   "lat": 36.676794,
+   "lon": 121.235103,
+   "launches": 17,
+   "success": 17,
+   "rockets": [
+    {
+     "name": "Smart Dragon 3",
+     "n": 8
+    },
+    {
+     "name": "Ceres-1S",
+     "n": 3
+    },
+    {
+     "name": "Gravity-1",
+     "n": 3
+    },
+    {
+     "name": "Kinetica 1",
+     "n": 2
+    },
+    {
+     "name": "Long March 11",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "China Rocket Co. Ltd.",
+     "n": 8
+    },
+    {
+     "name": "Galactic Energy",
+     "n": 3
+    },
+    {
+     "name": "Orienspace Technology",
+     "n": 3
+    },
+    {
+     "name": "CAS Space",
+     "n": 2
+    },
+    {
+     "name": "China Aerospace Science and Technology Corporation",
+     "n": 1
+    }
+   ],
+   "inclination": {
+    "n": 17,
+    "min": 39,
+    "max": 99.9,
+    "common": [
+     {
+      "deg": 50,
+      "n": 3
+     },
+     {
+      "deg": 55,
+      "n": 3
+     },
+     {
+      "deg": 98,
+      "n": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "name": "Guiana Space Centre, French Guiana",
+   "country": "French Guiana",
+   "lat": 5.169,
+   "lon": -52.6903,
+   "launches": 14,
+   "success": 14,
+   "rockets": [
+    {
+     "name": "Ariane 62",
+     "n": 5
+    },
+    {
+     "name": "Vega-C",
+     "n": 5
+    },
+    {
+     "name": "Ariane 64",
+     "n": 2
+    },
+    {
+     "name": "Ariane 64 Block 2",
+     "n": 2
+    }
+   ],
+   "providers": [
+    {
+     "name": "Arianespace",
+     "n": 12
+    },
+    {
+     "name": "Avio S.p.A",
+     "n": 2
+    }
+   ],
+   "inclination": {
+    "n": 13,
+    "min": 6.6,
+    "max": 98.7,
+    "common": [
+     {
+      "deg": 52,
+      "n": 4
+     },
+     {
+      "deg": 98,
+      "n": 3
+     },
+     {
+      "deg": 99,
+      "n": 2
+     }
+    ]
+   }
+  },
+  {
+   "id": 15,
+   "name": "Baikonur Cosmodrome, Republic of Kazakhstan",
+   "country": "Kazakhstan",
+   "lat": 45.965,
+   "lon": 63.305,
+   "launches": 12,
+   "success": 12,
+   "rockets": [
+    {
+     "name": "Soyuz 2.1a",
+     "n": 8
+    },
+    {
+     "name": "Soyuz 2.1b",
+     "n": 3
+    },
+    {
+     "name": "Proton-M Blok DM-03",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "Russian Federal Space Agency (ROSCOSMOS)",
+     "n": 11
+    },
+    {
+     "name": "Khrunichev State Research and Production Space Center",
+     "n": 1
+    }
+   ],
+   "inclination": {
+    "n": 5,
+    "min": 0.3,
+    "max": 51.6,
+    "common": [
+     {
+      "deg": 52,
+      "n": 4
+     },
+     {
+      "deg": 0,
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "name": "Satish Dhawan Space Centre, India",
+   "country": "India",
+   "lat": 13.72,
+   "lon": 80.23,
+   "launches": 9,
+   "success": 7,
+   "rockets": [
+    {
+     "name": "GSLV Mk. II",
+     "n": 4
+    },
+    {
+     "name": "Launch Vehicle Mark-3 (GSLV Mk III)",
+     "n": 2
+    },
+    {
+     "name": "PSLV XL",
+     "n": 1
+    },
+    {
+     "name": "PSLV-DL",
+     "n": 1
+    },
+    {
+     "name": "Vikram-I",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "Indian Space Research Organization",
+     "n": 8
+    },
+    {
+     "name": "Skyroot Aerospace",
+     "n": 1
+    }
+   ],
+   "inclination": {
+    "n": 7,
+    "min": 0,
+    "max": 98.4,
+    "common": [
+     {
+      "deg": 0,
+      "n": 1
+     },
+     {
+      "deg": 19,
+      "n": 1
+     },
+     {
+      "deg": 21,
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": 26,
+   "name": "Tanegashima Space Center, Japan",
+   "country": "Japan",
+   "lat": 30.4,
+   "lon": 130.97,
+   "launches": 7,
+   "success": 6,
+   "rockets": [
+    {
+     "name": "H3-22",
+     "n": 3
+    },
+    {
+     "name": "H3-24",
+     "n": 2
+    },
+    {
+     "name": "H-IIA 202",
+     "n": 1
+    },
+    {
+     "name": "H3-30",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "Mitsubishi Heavy Industries",
+     "n": 6
+    },
+    {
+     "name": "Japan Aerospace Exploration Agency",
+     "n": 1
+    }
+   ],
+   "inclination": {
+    "n": 5,
+    "min": 21.5,
+    "max": 98.1,
+    "common": [
+     {
+      "deg": 22,
+      "n": 2
+     },
+     {
+      "deg": 98,
+      "n": 2
+     },
+     {
+      "deg": 52,
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": 18,
+   "name": "Vostochny Cosmodrome, Siberia, Russian Federation",
+   "country": "Russia",
+   "lat": 51.884395,
+   "lon": 128.333932,
+   "launches": 3,
+   "success": 3,
+   "rockets": [
+    {
+     "name": "Soyuz 2.1b Fregat-M",
+     "n": 3
+    }
+   ],
+   "providers": [
+    {
+     "name": "Russian Federal Space Agency (ROSCOSMOS)",
+     "n": 3
+    }
+   ],
+   "inclination": {
+    "n": 3,
+    "min": 97.4,
+    "max": 97.5,
+    "common": [
+     {
+      "deg": 98,
+      "n": 2
+     },
+     {
+      "deg": 97,
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": 161,
+   "name": "Andøya Spaceport",
+   "country": "Norway",
+   "lat": 69.294167,
+   "lon": 16.020833,
+   "launches": 2,
+   "success": 1,
+   "rockets": [
+    {
+     "name": "Spectrum",
+     "n": 2
+    }
+   ],
+   "providers": [
+    {
+     "name": "Isar Aerospace",
+     "n": 2
+    }
+   ],
+   "inclination": {
+    "n": 1,
+    "min": 97.4,
+    "max": 97.4,
+    "common": [
+     {
+      "deg": 97,
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "name": "Naro Space Center, South Korea",
+   "country": "South Korea",
+   "lat": 34.431944,
+   "lon": 127.535,
+   "launches": 2,
+   "success": 2,
+   "rockets": [
+    {
+     "name": "KSLV-2 Nuri",
+     "n": 2
+    }
+   ],
+   "providers": [
+    {
+     "name": "Korea Aerospace Research Institute",
+     "n": 2
+    }
+   ],
+   "inclination": {
+    "n": 2,
+    "min": 97.7,
+    "max": 97.8,
+    "common": [
+     {
+      "deg": 98,
+      "n": 2
+     }
+    ]
+   }
+  },
+  {
+   "id": 21,
+   "name": "Wallops Flight Facility, Virginia, USA",
+   "country": "United States of America",
+   "lat": 37.933333,
+   "lon": -75.467778,
+   "launches": 2,
+   "success": 2,
+   "rockets": [
+    {
+     "name": "Electron",
+     "n": 2
+    }
+   ],
+   "providers": [
+    {
+     "name": "Rocket Lab",
+     "n": 2
+    }
+   ],
+   "inclination": {
+    "n": 1,
+    "min": 45,
+    "max": 45,
+    "common": [
+     {
+      "deg": 45,
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": 143,
+   "name": "SpaceX Starbase, TX, USA",
+   "country": "United States of America",
+   "lat": 25.997,
+   "lon": -97.157,
+   "launches": 2,
+   "success": 2,
+   "rockets": [
+    {
+     "name": "Starship V3",
+     "n": 2
+    }
+   ],
+   "providers": [
+    {
+     "name": "SpaceX",
+     "n": 2
+    }
+   ],
+   "inclination": {
+    "n": 2,
+    "min": 30.5,
+    "max": 30.5,
+    "common": [
+     {
+      "deg": 31,
+      "n": 2
+     }
+    ]
+   }
+  },
+  {
+   "id": 181,
+   "name": "Bowen Orbital Spaceport",
+   "country": "Australia",
+   "lat": -19.958151,
+   "lon": 148.1129553,
+   "launches": 1,
+   "success": 0,
+   "rockets": [
+    {
+     "name": "Eris Block 1",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "Gilmour Space Technologies",
+     "n": 1
+    }
+   ],
+   "inclination": null
+  },
+  {
+   "id": 4,
+   "name": "Palmachim Airbase, State of Israel",
+   "country": "Israel",
+   "lat": 31.897778,
+   "lon": 34.690556,
+   "launches": 1,
+   "success": 1,
+   "rockets": [
+    {
+     "name": "Shavit-2",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "Israel Aerospace Industries",
+     "n": 1
+    }
+   ],
+   "inclination": null
+  },
+  {
+   "id": 150,
+   "name": "Alcântara Space Center, Federative Republic of Brazil",
+   "country": "Brazil",
+   "lat": -2.339444,
+   "lon": -44.4175,
+   "launches": 1,
+   "success": 0,
+   "rockets": [
+    {
+     "name": "HANBIT-Nano",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "Innospace",
+     "n": 1
+    }
+   ],
+   "inclination": null
+  },
+  {
+   "id": 166,
+   "name": "Spaceport Kii, Japan",
+   "country": "Japan",
+   "lat": 33.5443,
+   "lon": 135.8895,
+   "launches": 1,
+   "success": 0,
+   "rockets": [
+    {
+     "name": "Kii-based Advanced & Instant ROcket System",
+     "n": 1
+    }
+   ],
+   "providers": [
+    {
+     "name": "Space One",
+     "n": 1
+    }
+   ],
+   "inclination": null
+  }
+ ]
+}
