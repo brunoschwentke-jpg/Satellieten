@@ -1,0 +1,11 @@
+{
+  "name": "orbit",
+  "private": true,
+  "type": "module",
+  "description": "Weltraumschrott-Visualisierung und Raketensimulator",
+  "scripts": {
+    "fetch": "node scripts/fetch-data.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,57 @@
+# Holt alle 6 Stunden frische Bahndaten von CelesTrak und veröffentlicht die Seite auf GitHub Pages.
+# Läuft außerdem bei jedem Push auf main und per Hand (Actions-Tab -> "Run workflow").
+name: Daten aktualisieren und veröffentlichen
+
+on:
+  schedule:
+    - cron: "17 */6 * * *" # UTC, krumme Minute um die volle Stunde zu meiden
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      # Cache: letzten veröffentlichten Datenstand laden. So fragt ein Push innerhalb
+      # von 2 Stunden nach dem letzten Abruf CelesTrak nicht erneut an.
+      - name: Letzten Datenstand von der Live-Seite holen
+        continue-on-error: true
+        run: |
+          mkdir -p public/data
+          BASE="${{ steps.pages.outputs.base_url }}/data"
+          if curl -fsS "$BASE/meta.json" -o public/data/meta.json; then
+            for f in $(node -e "const m=require('./public/data/meta.json');console.log(Object.values(m.groups).map(g=>g.file).join(' '))"); do
+              curl -fsS "$BASE/$f" -o "public/data/$f" || rm -f public/data/meta.json
+            done
+          else
+            rm -f public/data/meta.json
+          fi
+
+      # Schlägt der Abruf fehl, bricht der Job ab und GitHub schickt dir eine Mail.
+      - name: Bahndaten von CelesTrak laden
+        run: node scripts/fetch-data.mjs
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
