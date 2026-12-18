@@ -13,8 +13,6 @@ orbit/
 ├─ public/rocket-sim.js                Raketenphysik ohne DOM (km, km/s, ECI-Ebene)
 ├─ public/reentry.html, reentry.js     Wiedereintritts-Vorhersage (Monat 3), Oberfläche
 ├─ public/reentry-sim.js               Bahnzerfall durch Luftwiderstand, ohne DOM
-├─ public/abwehr.html, abwehr.js       Ballistische Flugbahn und Abfangen, Oberfläche
-├─ public/ballistic-sim.js             Ballistischer Flug und Abfanggeometrie ohne DOM, nutzt rocket-sim.js
 ├─ public/orbit-data.js                Datenschicht im Browser (Laden + SGP4)
 ├─ public/vendor/satellite.es.js       satellite.js 6.0.2 (MIT), lokal statt CDN
 ├─ public/vendor/three.*.js            three.js r187 (MIT) + OrbitControls, lokal statt CDN
@@ -70,15 +68,6 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 - Bremsung c_w·A/m pro Objekt: bevorzugt aus MEAN_MOTION_DOT (im OMM wie im TLE der halbe Wert n'/2), sonst aus B* (c_w·A/m = 2·B*/(2,461e-5 · 6378,135)).
 - Spanne: Luftdichte ×0,7 bis ×1,4. Keine aktiven Satelliten (Triebwerke), kein Ort des Absturzes.
 - Abgleich: `scripts/reentry-log.mjs` läuft in der Action nach dem Datenabruf. Einmal pro UTC-Tag speichert es alle Vorhersagen innerhalb von 120 Tagen in `public/data/reentry-log.json` (120 Tage aufbewahrt, von Lauf zu Lauf über die Live-Seite weitergereicht). Höchstens alle 20 h lädt es den CelesTrak-Satellitenkatalog (`satcat.csv`, ca. 7 MB) und übernimmt `DECAY_DATE` der mitgeschriebenen Objekte. Die Seite zeigt daraus den typischen Fehler je Vorlauf. Lokal: `node scripts/reentry-log.mjs`.
-
-## Ballistische Flugbahn und Abwehr (Zusatz)
-
-`abwehr.html`: Lehrbuchmodell, alle Werte fiktiv, keine echten Orte (Kreis-Erde im 2D-Schnitt).
-
-- Schritt A: Ein Wiedereintrittskörper startet bei Brennschluss (Höhe, Geschwindigkeit, Bahnneigung einstellbar) und fliegt antriebslos mit Schwerkraft und Luftwiderstand aus `rocket-sim.js`. Keine Erdrotation.
-- Anzeige: Gipfelhöhe, Reichweite, Flugzeit, Eintrittsgeschwindigkeit bei 120 km, Aufschlaggeschwindigkeit, maximale Bremsung und Staudruck. Zum Vergleich die Kepler-Lösung ohne Luft (stimmt mit der numerischen Rechnung ohne Luft auf ~1 km und ~1 s überein).
-- Schritt B: Fiktiver Abfangkörper mit Standort (Entfernung vom Start), Startzeit, Geschwindigkeit und Bahnneigung. Ebenfalls ab Brennschluss und ohne Lenkung, fliegt dem Flugkörper entgegen. Gerechnet wird die engste Annäherung (linear innerhalb jedes Zeitschritts), Treffer unter 1 km (fiktiv). Anzeige: Abstand, Zeitpunkt, Höhe, Annäherungsgeschwindigkeit und ein Diagramm "geringster Abstand je Startzeit". Es zeigt, wie schmal das Zeitfenster ist (Standardfall: unter 1 km nur etwa 2 s lang).
-- Geplant: Schritt C Darstellung im Globus.
 
 ## Datenquelle und Grenzen
 
