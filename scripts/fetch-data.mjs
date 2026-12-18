@@ -51,7 +51,7 @@ const force = process.argv.includes('--force');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Minimaler CSV-Parser mit Unterstützung für "Felder, mit Komma" und "" als Escape.
-function parseCsv(text) {
+export function parseCsv(text) {
   const rows = [];
   let row = [];
   let field = '';

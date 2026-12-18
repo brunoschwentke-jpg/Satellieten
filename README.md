@@ -67,6 +67,7 @@ Hinweis: GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Ta
 - Über einen Umlauf gemittelte Änderung von großer Halbachse und Exzentrizität durch Luftwiderstand (Gauß-Gleichungen, 36 Stützstellen), Luftdichte aus `rocket-sim.js`, Schrittweite adaptiv. Verglüht = Periapsis unter 120 km.
 - Bremsung c_w·A/m pro Objekt: bevorzugt aus MEAN_MOTION_DOT (im OMM wie im TLE der halbe Wert n'/2), sonst aus B* (c_w·A/m = 2·B*/(2,461e-5 · 6378,135)).
 - Spanne: Luftdichte ×0,7 bis ×1,4. Keine aktiven Satelliten (Triebwerke), kein Ort des Absturzes.
+- Abgleich: `scripts/reentry-log.mjs` läuft in der Action nach dem Datenabruf. Einmal pro UTC-Tag speichert es alle Vorhersagen innerhalb von 120 Tagen in `public/data/reentry-log.json` (120 Tage aufbewahrt, von Lauf zu Lauf über die Live-Seite weitergereicht). Höchstens alle 20 h lädt es den CelesTrak-Satellitenkatalog (`satcat.csv`, ca. 7 MB) und übernimmt `DECAY_DATE` der mitgeschriebenen Objekte. Die Seite zeigt daraus den typischen Fehler je Vorlauf. Lokal: `node scripts/reentry-log.mjs`.
 
 ## Datenquelle und Grenzen
 
