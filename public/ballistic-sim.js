@@ -83,3 +83,97 @@ export function simulateToImpact(p, { drag = true, dt = 0.1, tMax = 4 * 3600 } =
   while (b.state !== 'crashed' && b.t < tMax) stepBallistic(b, dt);
   return { body: b, range: groundRange(b), time: b.t, apoAlt: b.maxAlt, impactSpeed: b.impactSpeed };
 }
+
+// ---------- Schritt B: Abfangen (einfache Abfanggeometrie) ----------
+// Ein fiktiver Abfangkörper startet zu einer frei gewählten Zeit von einem Punkt in einer
+// gewählten Entfernung vom Start (entlang der Kreis-Erde) und fliegt, ebenfalls ab Brennschluss,
+// antriebslos auf einer Wurfbahn Richtung Westen (dem Flugkörper entgegen). Keine Lenkung:
+// Es zählt nur, ob sich beide Bahnen zur gleichen Zeit nahe kommen.
+
+export const DEFAULT_INTERCEPTOR = {
+  siteRange: 3000,   // km vom Start-Bodenpunkt entfernt (in Flugrichtung)
+  launchTime: 340,   // s nach dem Brennschluss des Flugkörpers
+  burnoutAlt: 30,    // km
+  speed: 3,          // km/s
+  angle: 75,         // Grad gegen den lokalen Horizont
+  mass: 300, diameter: 0.4, cd: 0.3,
+  hitRadius: 1,      // km, ab diesem Abstand zählt es als Treffer (fiktiv)
+};
+
+export function createInterceptor(p = DEFAULT_INTERCEPTOR, { drag = true } = {}) {
+  const b = createBallistic({ ...p }, { drag });
+  const th = Math.PI / 2 + p.siteRange / R_EARTH, r0 = R_EARTH + p.burnoutAlt;
+  const ux = Math.cos(th), uy = Math.sin(th);   // oben
+  const wx = uy, wy = -ux;                       // Westen (im Uhrzeigersinn)
+  const g = p.angle * Math.PI / 180;
+  Object.assign(b, {
+    x: r0 * ux, y: r0 * uy,
+    vx: p.speed * (Math.cos(g) * wx + Math.sin(g) * ux),
+    vy: p.speed * (Math.cos(g) * wy + Math.sin(g) * uy),
+    maxAlt: p.burnoutAlt,
+  });
+  return b;
+}
+
+// Geringster Abstand zweier Punkte, die sich während eines Schritts geradlinig bewegen
+function segmentMin(a0, a1, b0, b1) {
+  const dx = b0[0] - a0[0], dy = b0[1] - a0[1];
+  const ex = (b1[0] - a1[0]) - dx, ey = (b1[1] - a1[1]) - dy;
+  const ee = ex * ex + ey * ey;
+  const s = ee > 0 ? Math.max(0, Math.min(1, -(dx * ex + dy * ey) / ee)) : 0;
+  return { d: Math.hypot(dx + s * ex, dy + s * ey), s };
+}
+
+// Beide Körper gemeinsam rechnen. Liefert die engste Annäherung und, falls innerhalb von
+// hitRadius, den Treffer (danach fliegen beide nicht weiter).
+export function createEngagement(threatP, interP, { drag = true } = {}) {
+  return {
+    threat: createBallistic(threatP, { drag }),
+    inter: null, interP, drag,
+    t: 0, best: { d: Infinity, t: null, alt: null, closing: null, x: null, y: null },
+    hit: false, done: false,
+  };
+}
+
+export function stepEngagement(E, dt) {
+  if (E.done) return;
+  const T = E.threat;
+  const a0 = [T.x, T.y];
+  // Abfangkörper startet, sobald seine Startzeit erreicht ist
+  if (!E.inter && E.interP && E.t + dt >= E.interP.launchTime) E.inter = createInterceptor(E.interP, { drag: E.drag });
+  const I = E.inter, b0 = I ? [I.x, I.y] : null;
+  stepBallistic(T, dt);
+  if (I) stepBallistic(I, dt);
+  E.t += dt;
+  if (I && I.state !== 'crashed' && T.state !== 'crashed') {
+    const { d, s } = segmentMin(a0, [T.x, T.y], b0, [I.x, I.y]);
+    if (d < E.best.d) {
+      const x = a0[0] + s * (T.x - a0[0]), y = a0[1] + s * (T.y - a0[1]);
+      E.best = {
+        d, t: E.t - dt + s * dt, x, y, alt: Math.hypot(x, y) - R_EARTH,
+        closing: Math.hypot(T.vx - I.vx, T.vy - I.vy),
+      };
+    }
+    if (d <= E.interP.hitRadius) { E.hit = true; E.done = true; T.state = I.state = 'hit'; }
+  }
+  if (T.state === 'crashed' && (!E.inter || E.inter.state === 'crashed')) E.done = true;
+}
+
+export function runEngagement(threatP, interP, { drag = true, dt = 0.1, tMax = 4 * 3600 } = {}) {
+  const E = createEngagement(threatP, interP, { drag });
+  while (!E.done && E.t < tMax) stepEngagement(E, dt);
+  return E;
+}
+
+// Geringster Abstand in Abhängigkeit von der Startzeit des Abfangkörpers (für das Diagramm).
+// Zeigt, wie schmal das Zeitfenster ist.
+export function scanLaunchTimes(threatP, interP, { drag = true, from = 0, to, n = 60, dt = 0.25 } = {}) {
+  const tEnd = to ?? simulateToImpact(threatP, { drag, dt: 0.5 }).time;
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const lt = from + (tEnd - from) * i / n;
+    const E = runEngagement(threatP, { ...interP, launchTime: lt, hitRadius: 0 }, { drag, dt });
+    out.push([lt, E.best.d]);
+  }
+  return out;
+}
