@@ -14,6 +14,14 @@
     h1 { font-size: 16px; margin: 0 0 2px; }
     .muted { color: #8f9bb3; }
     .clock { font-variant-numeric: tabular-nums; font-size: 15px; margin: 6px 0 8px; }
+    .time { margin: 0 0 10px; }
+    .time input[type=range] { width: 100%; margin: 0; }
+    .scale { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 6px; }
+    .speeds { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    .time button, #info button { background: #1b2232; color: #d8dee9; border: 1px solid #2f3a50;
+      border-radius: 5px; padding: 3px 8px; cursor: pointer; font: inherit; font-size: 12px; }
+    .time button.on { background: #2b4a7a; border-color: #4a75b8; }
+    .warn { display: none; color: #ffb86b; font-size: 12px; margin-top: 6px; }
     .legend label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
     .legend .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
     .legend .n { margin-left: auto; color: #8f9bb3; font-variant-numeric: tabular-nums; }
@@ -21,8 +29,7 @@
     #info h2 { font-size: 14px; margin: 0 0 6px; word-break: break-word; }
     #info table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     #info td { padding: 1px 0; } #info td:last-child { text-align: right; }
-    #info button { margin-top: 8px; background: #1b2232; color: #d8dee9; border: 1px solid #2f3a50;
-      border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+    #info button { margin-top: 8px; }
     #foot { left: 12px; right: 12px; bottom: 12px; font-size: 12px; padding: 8px 12px; }
     #foot a { color: #8fb8ff; }
     #status { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 15px; }
@@ -38,10 +45,17 @@
 
   <div class="panel" id="top">
     <h1>Orbit</h1>
-    <div class="muted">Satelliten und Weltraumschrott, Position jetzt</div>
-    <div class="clock" id="clock">–</div>
+    <div class="muted">Satelliten und Weltraumschrott</div>
+    <div class="clock"><span id="clock">–</span> <span class="muted" id="offset-text"></span></div>
+    <div class="time">
+      <input type="range" id="offset" min="-1440" max="1440" step="1" value="0" aria-label="Zeitversatz">
+      <div class="scale muted"><span>−24 h</span><span>jetzt</span><span>+24 h</span></div>
+      <div class="speeds" id="speeds"></div>
+      <button id="now">Zurück zu jetzt</button>
+      <div class="warn" id="accuracy">Mehr als 24 h von jetzt entfernt: Die Bahndaten werden ungenauer (Fehler wächst um mehrere km pro Tag).</div>
+    </div>
     <div class="legend" id="legend"></div>
-    <div class="muted" style="margin-top:6px">Ziehen: drehen · Scrollen: zoomen · Klick: Objekt wählen</div>
+    <div class="muted" style="margin-top:6px">Globus ziehen: drehen · Scrollen: zoomen · Klick: Objekt wählen</div>
   </div>
 
   <div class="panel" id="info">
