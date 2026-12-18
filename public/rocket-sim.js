@@ -183,14 +183,16 @@ export function stepSize(b, thrusting) {
 }
 
 // Simuliert T Sekunden für Rakete und alle abgeworfenen Stufen, jeweils mit eigener Schrittweite.
-// control(r) wird vor jedem Raketen-Teilschritt aufgerufen (z. B. Autopilot).
-export function advance(r, T, control) {
+// control(r) wird vor jedem Raketen-Teilschritt aufgerufen (z. B. Autopilot),
+// after(r) nach jedem (z. B. um die Flugspur fein genug abzutasten).
+export function advance(r, T, control, after) {
   const angle0 = r.earthAngle, w = omegaOf(r);
   let left = T;
   for (let i = 0; left > 1e-9 && i < 200000; i++) {
     if (control && r.state !== 'crashed') control(r);
     const h = Math.min(left, stepSize(r, r.state !== 'crashed' && (r.throttle > 0 || r.state === 'ready')));
     stepRocket(r, h);
+    if (after) after(r);
     left -= h;
   }
   for (const d of r.debris) {
