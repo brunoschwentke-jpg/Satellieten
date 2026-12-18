@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit – Ballistische Flugbahn</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #05070c; color: #d8dee9;
+      font: 13px/1.45 system-ui, -apple-system, sans-serif; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .panel { position: fixed; background: rgba(12, 16, 24, 0.86); border: 1px solid #222a3a;
+      border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(6px); }
+    #ctrl { top: 12px; left: 12px; width: 290px; max-height: calc(100% - 50px); overflow-y: auto; }
+    #tele { top: 12px; right: 12px; width: 250px; }
+    #note { bottom: 40px; right: 12px; max-width: 440px; font-size: 11px; }
+    h1 { font-size: 16px; margin: 0 0 2px; }
+    h2 { font-size: 13px; margin: 10px 0 4px; }
+    a { color: #7fb6ff; }
+    .muted { color: #8f9bb3; }
+    button { background: #1b2232; color: #d8dee9; border: 1px solid #2f3a50; border-radius: 5px;
+      padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+    button.on { background: #2b4a7a; border-color: #4a75b8; }
+    button.go { background: #1f5a36; border-color: #2f8a52; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+    label.slider { display: block; margin: 6px 0; }
+    label.slider span { float: right; font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; margin: 2px 0 0; }
+    .params { display: grid; grid-template-columns: 1fr 80px; gap: 3px 8px; align-items: center; }
+    .params input { width: 100%; box-sizing: border-box; background: #0d121c; color: #d8dee9;
+      border: 1px solid #2f3a50; border-radius: 4px; padding: 2px 4px; font: inherit; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    td { padding: 1px 0; } td:last-child { text-align: right; }
+    td.h { padding-top: 8px; font-weight: 600; }
+    #status { margin-top: 8px; padding: 6px 8px; border-radius: 5px; background: #1b2232; font-weight: 600; }
+    #status.ok { background: #1f5a36; } #status.bad { background: #6a1f2c; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div class="panel" id="ctrl">
+    <h1>Ballistische Flugbahn</h1>
+    <div class="muted">Lehrbuchmodell, fiktive Werte · <a href="./">Globus</a> · <a href="rocket.html">Raketensimulator</a></div>
+
+    <div class="row" style="margin-top:8px">
+      <button id="launch" class="go">Start</button>
+      <button id="reset">Neu</button>
+      <button id="defaults" style="margin-left:auto">Standard</button>
+    </div>
+
+    <h2>Brennschluss</h2>
+    <label class="slider">Geschwindigkeit <span id="v-speed"></span>
+      <input type="range" id="speed" min="1" max="7.5" step="0.05"></label>
+    <label class="slider">Bahnneigung <span id="v-angle"></span>
+      <input type="range" id="angle" min="5" max="85" step="0.5"></label>
+    <label class="slider">Höhe <span id="v-alt"></span>
+      <input type="range" id="alt" min="30" max="300" step="5"></label>
+    <div class="muted" style="font-size:11px">Bahnneigung: Winkel gegen den lokalen Horizont (90° = senkrecht)</div>
+
+    <h2>Wiedereintrittskörper</h2>
+    <div class="params">
+      <span>Masse (kg)</span><input type="number" id="p-mass" min="1" step="50">
+      <span>Durchmesser (m)</span><input type="number" id="p-diameter" min="0.05" step="0.05">
+      <span>Widerstandsbeiwert c<sub>w</sub></span><input type="number" id="p-cd" min="0" step="0.05">
+    </div>
+    <div class="row" style="margin-top:6px">
+      <label><input type="checkbox" id="o-drag" checked> Luftwiderstand</label>
+    </div>
+    <div class="muted" id="beta" style="font-size:11px"></div>
+
+    <h2>Zeitraffer</h2>
+    <div class="row" id="warp"></div>
+    <div class="muted" style="margin-top:6px; font-size:11px">Mausrad: zoomen</div>
+  </div>
+
+  <div class="panel" id="tele">
+    <table>
+      <tr><td>Flugzeit</td><td id="t-time">–</td></tr>
+      <tr><td>Höhe</td><td id="t-alt">–</td></tr>
+      <tr><td>Geschwindigkeit</td><td id="t-v">–</td></tr>
+      <tr><td>Bodenstrecke</td><td id="t-range">–</td></tr>
+      <tr><td>Bremsung durch Luft</td><td id="t-decel">–</td></tr>
+      <tr><td>Staudruck</td><td id="t-q">–</td></tr>
+      <tr><td class="h" colspan="2">Ergebnis <span class="muted" id="r-src"></span></td></tr>
+      <tr><td>Gipfelhöhe</td><td id="r-apo">–</td></tr>
+      <tr><td>Reichweite</td><td id="r-range">–</td></tr>
+      <tr><td>Flugzeit</td><td id="r-time">–</td></tr>
+      <tr><td>Eintritt (120 km)</td><td id="r-vre">–</td></tr>
+      <tr><td>Aufschlag</td><td id="r-vimp">–</td></tr>
+      <tr><td>max. Bremsung</td><td id="r-decel">–</td></tr>
+      <tr><td>max. Staudruck</td><td id="r-q">–</td></tr>
+      <tr><td class="h" colspan="2">Ohne Luft (Kepler)</td></tr>
+      <tr><td>Gipfelhöhe</td><td id="k-apo">–</td></tr>
+      <tr><td>Reichweite</td><td id="k-range">–</td></tr>
+      <tr><td>Flugzeit</td><td id="k-time">–</td></tr>
+    </table>
+    <div id="status">Bereit</div>
+  </div>
+
+  <div class="panel muted" id="note">
+    Lehrbuchmodell zum Verstehen der Physik, keine Nachbildung realer Systeme. Alle Werte sind
+    fiktiv, Start- und Aufschlagpunkt sind nur Positionen auf einer Kreis-Erde (2D-Schnitt, keine
+    echten Orte). Die Antriebsphase ist übersprungen: Der Körper startet bei Brennschluss mit
+    der eingestellten Geschwindigkeit und fliegt danach nur unter Schwerkraft (Newton, 1/r²) und
+    Luftwiderstand (US Standard Atmosphere 1976, Näherung nach Vallado). Keine Erdrotation.
+    Gestrichelt: Kepler-Bahn ohne Luft. Physik aus dem Raketensimulator (rocket-sim.js).
+  </div>
+
+  <script type="module" src="./abwehr.js"></script>
+</body>
+</html>
