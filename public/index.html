@@ -25,16 +25,28 @@
     .legend label { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; }
     .legend .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
     .legend .n { margin-left: auto; color: #8f9bb3; font-variant-numeric: tabular-nums; }
-    #info { top: 12px; right: 12px; width: 260px; display: none; }
     #info h2 { font-size: 14px; margin: 0 0 6px; word-break: break-word; }
     #info table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     #info td { padding: 1px 0; } #info td:last-child { text-align: right; }
     #info button { margin-top: 8px; }
+    #right { position: fixed; top: 12px; right: 12px; bottom: 84px; width: 300px; display: flex;
+      flex-direction: column; gap: 8px; pointer-events: none; }
+    #right .panel { position: static; pointer-events: auto; }
+    #info { display: none; flex: none; max-height: 55%; overflow: auto; }
+    .conj-info { display: none; margin-top: 8px; padding: 6px 8px; border-left: 3px solid #ff3355;
+      background: rgba(255, 51, 85, 0.08); font-size: 12px; }
+    #conj { display: none; margin-top: auto; min-height: 0; flex-direction: column; overflow: hidden; }
+    #conj h2 { font-size: 14px; margin: 0 0 4px; }
+    #conj ul { list-style: none; margin: 6px 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1; }
+    #conj li { padding: 4px 6px; border-radius: 4px; cursor: pointer; border-bottom: 1px solid #1d2330; }
+    #conj li:hover { background: #1b2232; }
+    .c-head { font-variant-numeric: tabular-nums; }
+    .small { font-size: 11px; }
     #foot { left: 12px; right: 12px; bottom: 12px; font-size: 12px; padding: 8px 12px; }
     #foot a { color: #8fb8ff; }
     #status { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 15px; }
     .err { color: #ff6b6b; }
-    @media (max-width: 640px) { #top { max-width: none; right: 12px; } #info { top: auto; bottom: 90px; } }
+    @media (max-width: 640px) { #top { max-width: none; right: 12px; } #right { top: auto; height: 45vh; left: 12px; width: auto; } }
   </style>
   <!-- three.js lädt seine Zusatzmodule über den Namen "three"; die Import-Map zeigt auf die lokale Kopie. -->
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
@@ -58,6 +70,7 @@
     <div class="muted" style="margin-top:6px">Globus ziehen: drehen · Scrollen: zoomen · Klick: Objekt wählen</div>
   </div>
 
+  <div id="right">
   <div class="panel" id="info">
     <h2 id="i-name"></h2>
     <table>
@@ -70,7 +83,17 @@
       <tr><td class="muted">Umlaufzeit</td><td id="i-period"></td></tr>
       <tr><td class="muted">Bahndaten-Alter</td><td id="i-age"></td></tr>
     </table>
+    <div class="conj-info" id="i-conj"></div>
     <button id="i-close">Schließen</button>
+  </div>
+
+  <div class="panel" id="conj">
+    <h2>Annäherungen, nächste 7 Tage</h2>
+    <label class="muted"><input type="checkbox" id="c-junk" checked> nur mit Trümmern oder Raketenstufen</label>
+    <div class="muted small" id="c-source"></div>
+    <ul id="c-list"></ul>
+    <div class="muted small">Klick: Zeit springt zum Moment der größten Annäherung.</div>
+  </div>
   </div>
 
   <div class="panel" id="foot">

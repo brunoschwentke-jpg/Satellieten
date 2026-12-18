@@ -10,17 +10,19 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { propagate, gstime, eciToGeodetic, radiansToDegrees } from './vendor/satellite.es.js';
-import { loadMeta, loadObjects } from './orbit-data.js';
+import { loadMeta, loadObjects, loadConjunctions } from './orbit-data.js';
 
 const EARTH_KM = 6371;
 const REFRESH_FRAMES = 30;  // bei Echtzeit: jedes Objekt alle ~30 Frames exakt neu berechnet
 const MAX_EXTRAP_S = 5;     // höchstens so viele Simulations-Sekunden linear fortschreiben
-const MAX_OFFSET_MS = 7 * 86_400_000; // Zeitregler: höchstens ±7 Tage von jetzt
+const MAX_OFFSET_MS = 8 * 86_400_000; // Zeitregler: höchstens ±8 Tage (Annäherungen reichen 7 Tage)
 const COLORS = {
   active: '#5fb4ff',
   'iridium-33-debris': '#ffd166',
   'cosmos-2251-debris': '#ff8c42',
   'fengyun-1c-debris': '#ff4d6d',
+  'debris-other': '#c9a27e',
+  'rocket-bodies': '#8fdc7a',
 };
 const FALLBACK_COLOR = '#c0c0c0';
 
@@ -117,7 +119,9 @@ function setClock(baseMs, speed, paused) {
 let groups = [];   // pro Gruppe: { id, objects, points, pos, vel, t }
 let all = [];      // flache Liste { group, i } für Auswahl und Neuberechnung
 let cursor = 0;    // nächster Index für die schrittweise Neuberechnung
-let selected = null;
+let selected = null; // { g, i } des gewählten Objekts
+let partner = null;  // zweites Objekt bei einer Annäherung
+let byNorad = new Map(); // NORAD-Nr. -> { g, i }
 
 // SGP4 für ein Objekt: speichert Position (Einheiten Erdradius) und Geschwindigkeit (Einheiten/s).
 function refresh(g, i, date) {
@@ -156,29 +160,42 @@ function currentPos(g, i, nowMs, out = new THREE.Vector3()) {
 }
 
 // ---------- Auswahl ----------
-const marker = new THREE.Points(
-  new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)),
-  new THREE.PointsMaterial({ color: 0xffffff, size: 9, sizeAttenuation: false }),
-);
-marker.visible = false;
-scene.add(marker);
+function makeMarker(color) {
+  const m = new THREE.Points(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)),
+    new THREE.PointsMaterial({ color, size: 9, sizeAttenuation: false }),
+  );
+  m.visible = false;
+  scene.add(m);
+  return m;
+}
+function makeOrbitLine(color) {
+  const l = new THREE.Line(new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }));
+  l.visible = false;
+  scene.add(l);
+  return l;
+}
+const marker = makeMarker(0xffffff), orbitLine = makeOrbitLine(0xffffff);
+const marker2 = makeMarker(0xff3355), orbitLine2 = makeOrbitLine(0xff3355);
 
-const orbitLine = new THREE.Line(new THREE.BufferGeometry(),
-  new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
-orbitLine.visible = false;
-scene.add(orbitLine);
+function placeMarker(m, sel, nowMs) {
+  currentPos(sel.g, sel.i, nowMs, tmp);
+  m.geometry.attributes.position.setXYZ(0, tmp.x, tmp.y, tmp.z);
+  m.geometry.attributes.position.needsUpdate = true;
+}
 
 // Eine Umlaufbahn als Linie (im raumfesten System, daher eine geschlossene Ellipse).
-function drawOrbit(obj, date) {
+function drawOrbit(obj, date, line = orbitLine) {
   const periodMin = (2 * Math.PI) / obj.satrec.no; // no = mittlere Bewegung in rad/min
   const pts = [];
   for (let s = 0; s <= 180; s++) {
     const pv = propagate(obj.satrec, new Date(date.getTime() + (s / 180) * periodMin * 60_000));
     if (pv && pv.position) pts.push(pv.position.x / EARTH_KM, pv.position.z / EARTH_KM, -pv.position.y / EARTH_KM);
   }
-  orbitLine.geometry.dispose();
-  orbitLine.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  orbitLine.visible = pts.length > 6;
+  line.geometry.dispose();
+  line.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  line.visible = pts.length > 6;
 }
 
 // Klick: nächstes sichtbares Objekt innerhalb von 10 Pixeln, nicht hinter der Erde.
@@ -221,6 +238,7 @@ $('i-close').addEventListener('click', () => select(null));
 
 function select(sel) {
   selected = sel;
+  setPartner(null);
   marker.visible = !!sel;
   $('info').style.display = sel ? 'block' : 'none';
   if (!sel) { orbitLine.visible = false; return; }
@@ -247,6 +265,70 @@ function updateInfo(now) {
   $('i-age').textContent = fmtAge(now - o.epoch);
 }
 
+function setPartner(sel, conj) {
+  partner = sel;
+  marker2.visible = !!sel;
+  $('i-conj').style.display = sel ? 'block' : 'none';
+  if (!sel) { orbitLine2.visible = false; return; }
+  const o = sel.g.objects[sel.i];
+  drawOrbit(o, conj.tca, orbitLine2);
+  // Eigene Kontrolle: Abstand laut unserer SGP4-Rechnung zum selben Zeitpunkt.
+  const pa = propagate(selected.g.objects[selected.i].satrec, conj.tca)?.position;
+  const pb = propagate(o.satrec, conj.tca)?.position;
+  const ours = pa && pb ? Math.hypot(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z) : NaN;
+  $('i-conj').textContent = `Annäherung an ${o.name} (rot) am ${fmtUtc(conj.tca)}: `
+    + `${fmtKm(conj.rangeKm)} Abstand, ${conj.relSpeedKms.toFixed(1)} km/s Relativgeschwindigkeit `
+    + `(laut SOCRATES). Mit unseren Bahndaten rechnet SGP4 hier ${Number.isFinite(ours) ? fmtKm(ours) : '–'}: `
+    + 'SOCRATES nutzt teils ältere oder andere Bahnelemente, und über Tage wächst der Fehler auf mehrere km. '
+    + 'Ein Wert ist eine Vorhersage, keine Kollisionswarnung.';
+}
+
+// ---------- Annäherungen ----------
+let conjunctions = [];
+const fmtKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
+const pad = (n) => String(n).padStart(2, '0');
+const fmtUtc = (d) => `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}. ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+const isJunk = (sel) => sel.g.objects[sel.i].kind !== 'satellite';
+
+function renderConjunctions() {
+  const onlyJunk = $('c-junk').checked;
+  const now = Date.now();
+  const list = conjunctions.filter((c) => {
+    const a = byNorad.get(c.a), b = byNorad.get(c.b);
+    return a && b && c.tca.getTime() > now && (!onlyJunk || isJunk(a) || isJunk(b));
+  }).slice(0, 50);
+  const ul = $('c-list');
+  ul.replaceChildren();
+  for (const c of list) {
+    const li = document.createElement('li');
+    const head = document.createElement('div');
+    head.className = 'c-head';
+    head.textContent = `${fmtKm(c.rangeKm)} · ${fmtUtc(c.tca)}`;
+    const names = document.createElement('div');
+    names.className = 'muted';
+    names.textContent = `${c.nameA} ↔ ${c.nameB}`;
+    li.append(head, names);
+    li.addEventListener('click', () => focusConjunction(c));
+    ul.appendChild(li);
+  }
+  if (!list.length) ul.textContent = 'Keine Annäherungen in den Daten.';
+}
+
+// Zeit auf den Moment der größten Annäherung setzen, beide Objekte markieren, Kamera hinfahren.
+function focusConjunction(c) {
+  let a = byNorad.get(c.a), b = byNorad.get(c.b);
+  if (!a || !b) return;
+  [a, b] = isJunk(a) && !isJunk(b) ? [b, a] : [a, b]; // aktiver Satellit = weiß, anderes Objekt = rot
+  for (const g of [a.g, b.g]) { g.points.visible = true; g.checkbox.checked = true; }
+  setClock(c.tca.getTime(), clock.speed, true);
+  refreshAll();
+  select(a);
+  setPartner(b, c);
+  const p = currentPos(a.g, a.i, simNow(), new THREE.Vector3());
+  camera.position.copy(p.clone().normalize().multiplyScalar(p.length() + 0.9));
+  controls.update();
+}
+
 // ---------- Oberfläche ----------
 function fmtAge(ms) {
   const h = ms / 3_600_000;
@@ -260,9 +342,10 @@ function buildLegend() {
     const label = document.createElement('label');
     const cb = document.createElement('input');
     cb.type = 'checkbox'; cb.checked = true;
+    g.checkbox = cb;
     cb.addEventListener('change', () => {
       g.points.visible = cb.checked;
-      if (!cb.checked && selected?.g === g) select(null);
+      if (!cb.checked && (selected?.g === g || partner?.g === g)) select(null);
     });
     const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = g.color;
     const name = document.createElement('span'); name.textContent = g.label;
@@ -318,11 +401,8 @@ function animate() {
       }
       g.attr.needsUpdate = true;
     }
-    if (selected) {
-      currentPos(selected.g, selected.i, nowMs, tmp);
-      marker.geometry.attributes.position.setXYZ(0, tmp.x, tmp.y, tmp.z);
-      marker.geometry.attributes.position.needsUpdate = true;
-    }
+    if (selected) placeMarker(marker, selected, nowMs);
+    if (partner) placeMarker(marker2, partner, nowMs);
   }
 
   controls.update();
@@ -362,6 +442,7 @@ function refreshAll() {
   const now = new Date(simNow());
   for (const { g, i } of all) refresh(g, i, now);
   if (selected) { drawOrbit(selected.g.objects[selected.i], now); updateInfo(now); }
+  if (partner) drawOrbit(partner.g.objects[partner.i], now, orbitLine2);
 }
 
 function fmtOffset(ms) {
@@ -396,12 +477,22 @@ async function main() {
   const objects = await loadObjects(meta);
   groups = meta.groupOrder.map((id) => buildGroup(id, meta.groups[id].label, objects.filter((o) => o.group === id)));
   all = groups.flatMap((g) => g.objects.map((_, i) => ({ g, i })));
+  byNorad = new Map(all.map((s) => [s.g.objects[s.i].norad, s]));
 
   // Startzustand einmal komplett berechnen, danach schrittweise.
   refreshAll();
 
   buildLegend();
   $('status').remove();
+
+  conjunctions = await loadConjunctions(meta);
+  if (meta.conjunctions) {
+    $('c-source').textContent = `${meta.conjunctions.source}, berechnet ${fmtUtc(new Date(meta.conjunctions.computedAt ?? meta.conjunctions.fetchedAt))}. `
+      + 'Nur Paare, bei denen beide Objekte in unseren Daten sind. Die 50 engsten:';
+  }
+  $('c-junk').addEventListener('change', renderConjunctions);
+  renderConjunctions();
+  $('conj').style.display = 'flex';
 }
 
 main().catch((err) => {
